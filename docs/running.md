@@ -263,7 +263,12 @@ python compare.py output/falloff --pairs "ESR:Score" "Score runoff:Minimax"
 | `tools/regression.py`, `tools/regression.csv` | Regression check: a few tiny fixed runs compared with the stored reference (see Checking changes) |
 | `tools/show_electorates.py` | Plots and numbers of the electorates a model draws, without methods: example elections, dimensionality, steepness, utilities, Condorcet winner (see [model.md](model.md), Looking at the electorates) |
 | `tools/response_check.py`, `tools/response_check.md` | Diagnostic of the arithmetic engine: its response to a move against the poll counted again, per method, and the table of its last run |
-| `tools/information.py` | A method's profile from its definition alone: what its ballots and count can carry (ballots, count vectors, vertices of the ballot polytope, rank of the count, central symmetry, the Equality Criterion) and criteria checked at the boundaries between winners (monotonicity, participation, later-no-harm, later-no-help, reinforcement), with witnesses; the file's head says how and what the marks mean; `tests/test_information.py` checks it against known answers |
+| `properties/` | A method's properties from its definition alone (ballot format and features), with no electorate and no strategy; `analyse` in its `__init__.py` gives them for one method |
+| `properties/formats.py` | What the ballot formats contain: every ballot of a format (`ENUMERATE`), reverses, the preferences a ballot states, pairs of ballots that differ by raising one candidate or by one later preference |
+| `properties/count.py` | The count, found by looking: boundaries between outcomes in large random profiles, their normals, the test that nothing else matters; rank of the count |
+| `properties/polytope.py` | The ballot polytope: count vectors, vertices, central symmetry, the Equality Criterion, the level not excluded |
+| `properties/criteria.py` | Criteria at the boundaries between winners (monotonicity, participation, later-no-harm, later-no-help) with witnesses in whole numbers, and reinforcement |
+| `tools/information.py` | Prints the properties of methods as two tables (the file's head says what the columns and marks mean, and how they are found); `tests/test_information.py` checks them against known answers |
 | `docs/` | The documentation (listed in README.md): model, methods, analysis, running, the add-on tutorial and the development journal |
 
 ## Checking changes

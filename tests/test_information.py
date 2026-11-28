@@ -1,13 +1,13 @@
-"""Tests of tools/information.py (what a method's ballots and count can carry), against answers known
+"""Tests of the properties package (what a method's ballots and count can carry, and criteria), as
+tools/information.py prints them, against answers known
 without it. Run from the lab's folder:
 python tests/test_information.py"""
 import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import methods  # noqa: E402
-from information import analyse  # noqa: E402
+from properties import analyse  # noqa: E402
 
 assert methods.MAXS == 5
 
