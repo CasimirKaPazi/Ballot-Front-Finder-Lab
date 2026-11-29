@@ -7,7 +7,7 @@ import numpy as np
 
 from methods import METHODS
 
-from . import criteria, polytope, sincere
+from . import criteria, polytope, sincere, small
 from .count import Count, lottery
 from .formats import ENUMERATE
 
@@ -35,7 +35,13 @@ def analyse(name, C, seed=0, points=400, trials=2000, seconds=120, walls=400):
             count.more_walls(rng, walls, time.time() + seconds / 2)
             crit = criteria.at_walls(count)
             crit["consistent"] = criteria.consistent(count, rng)
-            crit.update(sincere.check(count, rng, until=time.time() + seconds))
+            honest = sincere.Honest(count, rng)
+            crit.update(sincere.check(count, rng, until=time.time() + seconds, H=honest))
+            crit.update(small.check(count, honest))
+            crit["plain"] = honest.plain
+            for k, w in crit["small"].items():                # what the small electorates show counts too
+                if w is not None and crit[k] is True:
+                    crit[k] = w
         except Exception as e:                                # a count this tool cannot drive
             return f"not analysed ({type(e).__name__}: {e})"
         lo, hi = count.rank()

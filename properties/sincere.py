@@ -238,7 +238,7 @@ def cases(H):
     return out
 
 
-def check(count, rng, randoms=300, boundaries=300, corners=40, mixes=60, moved=40, until=np.inf):
+def check(count, rng, randoms=300, boundaries=300, corners=40, mixes=60, moved=40, until=np.inf, H=None):
     """The criteria of SINCERE for the count's method: per criterion True (no violation found), a
     witness, or None (no honest ballots found); with "sincere_points", the profiles looked at.
     Three searches: (1) inside each case's own electorates (corners of that region, found with random
@@ -246,7 +246,7 @@ def check(count, rng, randoms=300, boundaries=300, corners=40, mixes=60, moved=4
     met where a case's wrong candidate wins, above all the violations found for other cases, moved
     into the case's region by the fewest voters; (2) at random profiles of honest ballots and beside
     boundaries between winners, which sincere rankings behind the ballots make a case hold."""
-    H = Honest(count, rng)
+    H = Honest(count, rng) if H is None else H
     out = {k: True for k, _ in SINCERE}
     if not len(H.ballots):
         return {**{k: None for k in out}, "sincere_points": 0, "honest_ballots": 0}

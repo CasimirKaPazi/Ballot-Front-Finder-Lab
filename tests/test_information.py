@@ -109,6 +109,16 @@ assert row("321", 3)["monotone"] is not True
 w = row("IRV", 3)["monotone"]
 assert w["voters"] > 0 and len(w["ballot"]) == 3 and len(w["changed"]) == 3, w
 
+# The complete search of small electorates: the smallest violations, and none where none can be
+r = row("IRV", 3)
+assert r["small_complete"] == 14 and r["small"]["condorcet"]["voters"] == 5, r["small"]
+assert r["small"]["majority"] is None and r["small"]["condorcet_loser"] is None
+assert row("Borda", 3)["small"]["majority"]["voters"] == 5
+assert row("Plurality", 3)["small"]["condorcet"]["voters"] == 7
+assert all(w is None for w in row("Schulze", 3)["small"].values())
+w = row("Approval", 3)["small"]["condorcet"]                 # with the honest ballots: 3 voters are enough
+assert w["voters"] == 3 and w["electorate"].sum() == 3, w
+
 # What is left out says why
 assert isinstance(analyse("Random ballot", 3), str)
 assert isinstance(analyse("Condorcet-random-drop", 3), str)

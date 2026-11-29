@@ -96,6 +96,15 @@ rankings behind them make a criterion hold. "fail" is again confirmed in whole n
 voters per pair of sincere ranking and honest ballot); "ok" means none found, and for rare violations
 that is weaker evidence here than in the second table. Ties are left out here too.
 
+The last column of the third table belongs to a second, complete search: every electorate of honest
+voters with 1, 2, 3, ... voters, as far as a budget of 40000 electorates goes ("all up to n voters": 14
+voters for rankings of three candidates, 3 for scores 0..5). It gives the smallest electorate that
+violates a criterion (--show prints it: so many voters of each sincere ranking, with the honest ballot
+where the ranking does not fix it), and where it finds none the verdict has a certain part: no
+violation with up to n voters. A violation it finds counts as "fail" like the others. Small electorates
+tie often, so a method can be clean here and fail in larger ones. Reversal symmetry is searched this
+way only where each ranking has one honest ballot.
+
 Not covered: methods without features (counted from the ballots directly), methods whose outcome is a
 lottery, methods that need the candidates' own ballots (asset voting, delegation), and add-on ballot
 formats without an entry in ENUMERATE (properties/formats.py).
@@ -120,6 +129,7 @@ import methods  # noqa: E402
 from properties import analyse  # noqa: E402
 from properties.criteria import CRITERIA  # noqa: E402
 from properties.sincere import SINCERE  # noqa: E402
+from properties.small import describe  # noqa: E402
 
 
 def _yes(x, exact):
@@ -193,14 +203,18 @@ def main():
                         if isinstance(r[k], dict):
                             print(" " * width + f"    {short}: {_witness(r[k])}")
             print(f"\n{C} candidates: the winner against the sincere rankings (honest ballots)")
-            print(f"{'method':{width}}  " + " ".join(f"{short:6}" for _, short in SINCERE) + " profiles")
+            print(f"{'method':{width}}  " + " ".join(f"{short:6}" for _, short in SINCERE) + " profiles  all up to")
             for r in rows:
                 print(f"{r['method']:{width}}  " + " ".join(f"{_verdict(r[k]):6}" for k, _ in SINCERE)
-                      + f" {r['sincere_points']:6d}")
+                      + f" {r['sincere_points']:6d}  {r['small_complete']:3d} voters")
                 if a.show:
                     for k, short in SINCERE:
-                        if isinstance(r[k], dict):
-                            print(" " * width + f"    {short}: {_witness(r[k])}")
+                        w = r["small"][k] or r[k]
+                        if isinstance(w, dict) and "electorate" in w:
+                            print(" " * width + f"    {short}: candidate {w['winner']} wins with {w['voters']} voters: "
+                                  + describe(w, r["small_pairs"], r["plain"]))
+                        elif isinstance(w, dict):
+                            print(" " * width + f"    {short}: {_witness(w)}; none with up to {r['small_complete']} voters")
 
 
 if __name__ == "__main__":
