@@ -268,7 +268,8 @@ python compare.py output/falloff --pairs "ESR:Score" "Score runoff:Minimax"
 | `properties/count.py` | The count, found by looking: boundaries between outcomes in large random profiles, their normals, the test that nothing else matters; rank of the count |
 | `properties/polytope.py` | The ballot polytope: count vectors, vertices, central symmetry, the Equality Criterion, the level not excluded |
 | `properties/criteria.py` | Criteria at the boundaries between winners (monotonicity, participation, later-no-harm, later-no-help) with witnesses in whole numbers, and reinforcement |
-| `tools/information.py` | Prints the properties of methods as two tables (the file's head says what the columns and marks mean, and how they are found); `tests/test_information.py` checks them against known answers |
+| `properties/sincere.py` | Criteria that compare the winner with the voters' sincere rankings, the ballots being the honest ones (Condorcet winner and loser, majority, majority loser, mutual majority, Smith, Pareto, reversal symmetry), with witnesses in whole numbers |
+| `tools/information.py` | Prints the properties of methods as three tables (the file's head says what the columns and marks mean, and how they are found); `tests/test_information.py` checks them against known answers |
 | `docs/` | The documentation (listed in README.md): model, methods, analysis, running, the add-on tutorial and the development journal |
 
 ## Checking changes

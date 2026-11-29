@@ -1,5 +1,5 @@
 """What a method's ballots and count can carry, and which criteria it keeps (a diagnostic, not part
-of the model).
+of the model). Three tables.
 
 For every method and number of candidates this lists, from the method's own definition (its ballot
 format and the features it is counted from), with no electorate and no strategy:
@@ -71,6 +71,31 @@ those at the boundaries included. What the readings are:
 - Boundaries where one side is a tie between several winners are left out. A rule that answers a
   majority cycle with a tie (Copeland with three candidates) is so only checked between its sole winners.
 
+A third table compares the winner with the voters' sincere rankings. The ballots are the honest ones,
+as the lab's voters cast them, so the question is whether the method finds the right winner, not the
+best one on the ballots:
+
+    Cond       a candidate who beats every other in the sincere rankings must win
+    CLoser     a candidate who loses to every other must not win
+    Maj        a candidate ranked first by more than half must win
+    MajLos     a candidate ranked last by more than half must not win
+    MutMaj     if more than half rank a set of candidates above all others, one of the set must win
+    Smith      the winner must be in the smallest set whose members beat all outside it
+    Pareto     a candidate whom every voter ranks below another must not win
+    RevSym     reversal symmetry: with every ranking reversed, the same candidate must not win again
+
+A ranking does not fix the honest ballot where the format asks for more than an order (how many to
+approve, which score for the candidates in the middle), and a ballot does not fix the ranking where it
+says less. Both depend on the voter's utilities, and any utilities are allowed: a criterion fails if
+some electorate of honest voters violates it. So a method on score ballots can fail a criterion its
+count would keep on rankings, because an honest score ballot can give two candidates the same score
+(with scores 0..5 and three candidates the middle one gets 0 or 5 when close to an end). The search
+looks inside each criterion's own electorates (who wins there), moves electorates where a wrong
+candidate wins into a criterion's region, and asks at random profiles of honest ballots which sincere
+rankings behind them make a criterion hold. "fail" is again confirmed in whole numbers (a number of
+voters per pair of sincere ranking and honest ballot); "ok" means none found, and for rare violations
+that is weaker evidence here than in the second table. Ties are left out here too.
+
 Not covered: methods without features (counted from the ballots directly), methods whose outcome is a
 lottery, methods that need the candidates' own ballots (asset voting, delegation), and add-on ballot
 formats without an entry in ENUMERATE (properties/formats.py).
@@ -83,7 +108,7 @@ Usage (from the lab's folder):
     python tools/information.py --cands 3 4 --methods Plurality Approval Score Borda IRV Schulze
     python tools/information.py --methods IRV --show             # also the vertices and the witnesses
     python tools/information.py --methods 'smith >> "Score"'    # a composition
-Writes nothing; prints the tables. The standard set takes about 4 minutes with three candidates.
+Writes nothing; prints the tables. The standard set takes about 7 minutes with three candidates.
 """
 import argparse
 import os
@@ -94,6 +119,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 import methods  # noqa: E402
 from properties import analyse  # noqa: E402
 from properties.criteria import CRITERIA  # noqa: E402
+from properties.sincere import SINCERE  # noqa: E402
 
 
 def _yes(x, exact):
@@ -107,6 +133,9 @@ def _verdict(x):
 def _witness(w):
     b = lambda x: " ".join(f"{int(v)}" for v in x)            # noqa: E731
     text = f"candidate {w['winner']} wins" + (f" ({w['voters']} voters)" if "voters" in w else "")
+    if "ballot" not in w and "then" not in w:                 # against the sincere rankings
+        over = w.get("over")
+        return text + ("" if over is None else f"; against {over}")
     if "changed" in w:
         return f"{text}; one ballot {b(w['ballot'])} changed to {b(w['changed'])} and {w['then']} wins or ties"
     if "ballot" in w:
@@ -161,6 +190,15 @@ def main():
                 print(f"{r['method']:{width}}  " + " ".join(f"{_verdict(r[k]):6}" for k, _ in CRITERIA) + f" {r['walls']:6d}")
                 if a.show:
                     for k, short in CRITERIA:
+                        if isinstance(r[k], dict):
+                            print(" " * width + f"    {short}: {_witness(r[k])}")
+            print(f"\n{C} candidates: the winner against the sincere rankings (honest ballots)")
+            print(f"{'method':{width}}  " + " ".join(f"{short:6}" for _, short in SINCERE) + " profiles")
+            for r in rows:
+                print(f"{r['method']:{width}}  " + " ".join(f"{_verdict(r[k]):6}" for k, _ in SINCERE)
+                      + f" {r['sincere_points']:6d}")
+                if a.show:
+                    for k, short in SINCERE:
                         if isinstance(r[k], dict):
                             print(" " * width + f"    {short}: {_witness(r[k])}")
 

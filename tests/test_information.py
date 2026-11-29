@@ -18,6 +18,13 @@ def row(name, C):
     return r
 
 
+def sincere(r):
+    """Against the sincere rankings: Condorcet, Condorcet loser, majority, majority loser, mutual
+    majority, Smith, Pareto, reversal symmetry; True (no violation found) or False (a witness)."""
+    return tuple(r[k] is True for k in ("condorcet", "condorcet_loser", "majority", "majority_loser",
+                                        "mutual_majority", "smith", "pareto", "reversal"))
+
+
 def verdicts(r):
     """mono, participation, later-no-harm, later-no-help, reinforcement: True (no violation found),
     False (a witness), None (not defined for the format)."""
@@ -35,12 +42,16 @@ for C in (3, 4):
     r = row("Plurality", C)
     assert (r["ballots"], r["vertices"], r["rank"], r["symmetric"], r["equality"]) == (C, C, C - 1, False, None), r
     assert r["level"] == 1 and verdicts(r) == (True, True, None, None, True), r
+    # ... elects a majority's favourite and nothing else of the kind
+    assert sincere(r) == (False, False, True, False, False, False, True, False), r
 
     # Approval: every set but the empty and the full one is a vertex; a set and its complement cancel
     r = row("Approval", C)
     assert (r["vertices"], r["rank"], r["symmetric"], r["equality"]) == (2 ** C - 2, C - 1, True, "yes"), r
     # ... the leader's row at most; approving one more can only harm those approved before
     assert r["level"] == 2 and verdicts(r) == (True, True, False, True, True), r
+    # ... and honest approval ballots can hide any majority (only Pareto is kept)
+    assert sincere(r) == (False, False, False, False, False, False, True, False), r
 
     # Score: more ballots, the same vertices as Approval (intermediate scores are mixtures)
     s = row("Score", C)
@@ -54,6 +65,10 @@ for C in (3, 4):
         r = row(name, C)
         assert (r["vertices"], r["rank"], r["symmetric"], r["equality"]) == (fact, pairs, True, "part"), r
         assert r["level"] == 3 and r["monotone"] is True and r["consistent"] is not True, r
+        # Schulze and Ranked pairs keep everything; Minimax keeps it with three candidates and loses
+        # the Condorcet loser, the majority loser, mutual majority, Smith and reversal with four
+        assert sincere(r) == ((True,) * 8 if C == 3 or name != "Minimax" else
+                              (True, False, True, False, False, False, True, False)), (name, C, r)
 
     # Winning votes: a tie is no mixture of the two orders, so every weak order but the full tie is a vertex
     r = row("MMWV", C)
@@ -67,11 +82,15 @@ for C in (3, 4):
     assert (r["vertices"], r["rank"], r["equality"]) == (fact, subsets, "no"), r
     # ... not monotone, no participation, no reinforcement, but later preferences never matter earlier
     assert verdicts(r) == (False, False, True, True, False), r
+    # ... and the majority criteria without the Condorcet winner
+    assert sincere(r) == (False, True, True, True, True, False, True, False), r
 
 # Borda with rankings that may be truncated (the unranked share the bottom): truncation adds vertices
 r = row("Borda", 3)
 assert (r["vertices"], r["rank"], r["equality"]) == (9, 2, "part"), r
 assert r["level"] == 2 and verdicts(r) == (True, True, False, True, True), r
+# ... never elects the Condorcet loser or the majority loser, and is symmetric under reversal
+assert sincere(r) == (False, True, False, True, False, False, True, True), r
 # ... on strict rankings only the rankings, a centrally symmetric polytope
 r = row("Inverse-Borda", 3)
 assert (r["vertices"], r["rank"], r["symmetric"], r["equality"]) == (6, 2, True, "yes"), r
