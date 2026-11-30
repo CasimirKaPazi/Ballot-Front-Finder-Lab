@@ -270,7 +270,10 @@ python compare.py output/falloff --pairs "ESR:Score" "Score runoff:Minimax"
 | `properties/criteria.py` | Criteria at the boundaries between winners (monotonicity, participation, later-no-harm, later-no-help) with witnesses in whole numbers, and reinforcement |
 | `properties/sincere.py` | Criteria that compare the winner with the voters' sincere rankings, the ballots being the honest ones (Condorcet winner and loser, majority, majority loser, mutual majority, Smith, Pareto, reversal symmetry), with witnesses in whole numbers |
 | `properties/small.py` | The same criteria on every electorate of up to so many honest voters (a complete search within a budget): the smallest violating electorate, or the certainty that there is none that small |
+| `properties/cells.py` | The winner of very many profiles at once, read from the count: the measured boundaries cut the profiles into cells with one winner each; checked against the method itself on a few profiles per call |
+| `properties/strategic.py` | What the count holds when voters reply to a poll: the smooth model of beliefs of the notes on strategic information for any method with flat boundaries, the quantities at a resting poll (strategic rank, revealed and certified comparisons, opposite voters) and a fitted reader of the count |
 | `tools/information.py` | Prints the properties of methods as three tables (the file's head says what the columns and marks mean, and how they are found); `tests/test_information.py` checks them against known answers |
+| `tools/strategic_information.py` | Runs that model for methods, cultures and precisions and prints two tables (the file's head says what the columns mean); `tests/test_strategic.py` checks the quantities against the corner cases of the notes |
 | `docs/` | The documentation (listed in README.md): model, methods, analysis, running, the add-on tutorial and the development journal |
 
 ## Checking changes
