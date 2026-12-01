@@ -81,4 +81,26 @@ with R.count.method.applied():
     rest, w, v = R.run(V, R.starts(V, np.random.default_rng(100))[0], 85)
 assert rest and (v > 0.05).sum() == 2 and R.cells.wrong == 0, (rest, w, v)
 
+# Values from the belief on the sheets are exactly linear in what a ballot adds to the count. So under
+# Approval the opposite of a voter (the utilities negated) casts the complementary ballot, at any poll:
+# the sums of the two count vectors are the same for every pair (the notes' e is 0)
+R = replies("Approval")
+R.values = "sheets"
+with R.count.method.applied():
+    poll = np.array([0.3, 0.1, 0.1, 0.1, 0.2, 0.2])
+    q, b = strategic.opposite(R, V, poll, 85, R.winner(poll))
+    assert q["e"] == 0 and q["apart"] == 0, q
+    H, mant, expo = R.on_sheets(poll, 85)
+    again = R.on_sheets(poll, 85)[2]
+    assert np.isfinite(expo).all() and np.abs(expo - again).max() < 1.0, (expo, again)   # the same twice, nearly
+    assert (b == R.best(V, poll, 85)).mean() > 0.9
+
+# The graded reading: nothing misread and nothing left where a pair is certified, something where it is not
+R = replies("Plurality")
+q = strategic.at_poll(R, U, cast(R, [np.eye(3)[L if u[L] > u[RU] else RU] for u in U]), L)
+assert q["misread"][0] > 0.1 and q["misread"][1] > 0.2 and q["remainder"][1] > 0.5, q   # (0,1) certified, (0,2) and (1,2) not
+R = replies("Minimax", "full")
+q = strategic.at_poll(R, U, cast(R, [np.argsort(np.argsort(u)).astype(float) for u in U]), L)
+assert max(q["misread"]) == 0 and max(q["remainder"]) < 1e-6, q
+
 print("ok")

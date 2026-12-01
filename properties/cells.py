@@ -43,21 +43,25 @@ class Cells:
         o = self.count.outcome((W * (VOTERS / W.sum())) @ self.count.F)
         return int(np.argmax(o)) if max(o) == 1 else -1
 
-    def lookup(self, sides, profile):
+    def lookup(self, sides, profile, safe=None):
         """Winners for the rows of `sides` (as from self.sides; rows, sheets). `profile(i)` gives the
-        profile of row i, for the cells met for the first time and for the checks."""
+        profile of row i, for the cells met for the first time and for the checks. `safe` marks the
+        rows whose profile lies clear of every sheet (rows put on a sheet on purpose can lie close to
+        a second one): only those are used to ask the method and to check; a cell met in no safe row
+        is asked row by row and not kept."""
         if sides.shape[1] > 62:
             raise ValueError("more than 62 sheets: the cells are not kept as whole numbers")
         code = (sides > 0) @ (1 << np.arange(sides.shape[1], dtype=np.int64))
-        uniq, first, inv = np.unique(code, return_index=True, return_inverse=True)
-        out = np.empty(len(uniq), int)
-        for j, c in enumerate(uniq.tolist()):
+        rows = np.arange(len(code)) if safe is None else np.flatnonzero(safe)
+        uniq, first = np.unique(code[rows], return_index=True)
+        for c, i in zip(uniq.tolist(), rows[first].tolist()):
             if c not in self.table:
-                W = profile(int(first[j]))
+                W = profile(i)
                 self.table[c], self.rep[c] = self.winner(W), W
-            out[j] = self.table[c]
-        win = out[inv]
-        for i in self.rng.integers(len(code), size=self.audits):   # the method itself, on a few
+        win = np.array([self.table.get(c, -2) for c in code.tolist()])
+        for i in np.flatnonzero(win == -2):                    # (cells met only close to a second sheet)
+            win[i] = self.winner(profile(int(i)))
+        for i in (self.rng.choice(rows, size=self.audits) if len(rows) else []):   # the method itself, on a few
             W = profile(int(i))
             real = self.winner(W)
             self.checked += 1
