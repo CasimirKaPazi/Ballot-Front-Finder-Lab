@@ -38,7 +38,7 @@ The model builds on voter satisfaction efficiency (Jameson Quinn's VSE simulatio
 - Candidates can be made unlike the electorate (clustered in the centre, spread out or shifted).
 
 **Voters and strategy** ([model](docs/model.md), Strategy engine)
-- Poll rounds: voters see only totals a real poll could show, with realistic poll error, and answer them all at once. The strategy engine is chosen with `--engine`: by default individual voters, each picking among the moves found for voters who see the race as they do, counted on the polls, and making one if it gains more than their personal cost of voting insincerely; they trust moves less that did not keep their promise. Two variants value moves by arithmetic on the averaged poll or by counting it again, and the engine of version 1.0.0, ranking groups acting as blocs, is still available. An experimental engine of sides and inertia (voters on the sides of each race, changing their ballot only when it gains them more than their inertia) is under development ([design note](docs/strategy-design.md)). Candidates' campaigns are an option.
+- Poll rounds: voters see only totals a real poll could show, with realistic poll error, and answer them all at once. The strategy engine is chosen with `--engine`: by default individual voters, each picking among the moves found for voters who see the race as they do, valued on a belief around the poll, and making one if it gains more than their personal cost of voting insincerely, which grows the further the ballot goes against their own preferences. A variant values the moves on a few simulated polls (the default until 2026-12-24). Two others value moves by arithmetic on the averaged poll or by counting it again, and the engine of version 1.0.0, ranking groups acting as blocs, is still available. An experimental engine of sides and inertia (voters on the sides of each race, changing their ballot only when it gains them more than their inertia) is under development ([design note](docs/strategy-design.md)). Candidates' campaigns are an option.
 - Who strategises: by default adaptive voters, who strategise in a round when it is worth it to them (individual voters: when a move gains more than their cost; ranking groups: when the race between the two leaders matters enough to them), so attack and defence come from the same rule; or a fixed share of always-strategic voters, as in other simulations.
 - Laziness: truncated rankings and fewer approvals or scores, each voter with their own cut.
 - Honest approval fitted to real approval elections: each voter approves above a personal threshold between their mean and their favourite, so approvals stay few as the field grows ([model](docs/model.md), Honest approval).
@@ -70,7 +70,7 @@ python tests/test_methods.py                             # hand-built checks
 python tools/regression.py                               # same numbers as before? (after a code change)
 python run.py --out base                                 # one condition at the defaults -> output/base/
 python sweep.py --rounds 1 2 3 --coordination 0.1 0.25 0.5 --out rounds   # grid of conditions -> output/rounds/
-python sweep.py --engine pooled groups --out engines     # the default engine against the ranking groups
+python sweep.py --engine belief groups --out engines     # the default engine against the ranking groups
 python analyze.py rounds --compare "BTR-score:STAR"      # -> output/rounds/analysis/
 python tools/show_electorates.py --model noise clusters --out look        # look at the electorates, no methods
 ```

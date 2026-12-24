@@ -1281,6 +1281,9 @@ def d_schulze(s):
     """Schulze (margins): strongest path strengths; winners beat or tie everyone by path strength."""
     M = margins_of(s)
     C = len(M)
+    beats_all = (M > 0).sum(axis=1) == C - 1        # a Condorcet winner wins: no paths needed (faster)
+    if beats_all.any():
+        return beats_all.astype(float)
     p = np.where(M > 0, M, 0).astype(float)
     for k in range(C):
         p = np.maximum(p, np.minimum(p[:, [k]], p[[k], :]))
@@ -2008,9 +2011,11 @@ class Method:
         return {f: S[a:b].reshape(shape) if shape else S[a] for f, a, b, shape in self._layout(self._C)}
 
     def decide_many(self, S, C):
-        """Winner probabilities for each row of summed features S (samples, d)."""
+        """Winner probabilities for each row of summed features S (samples, d): all rows at once where
+        many.py knows the rule, else one by one."""
         self._C = C
-        return np.array([self.decide(self.unpack(x)) for x in S])
+        import many                        # here: many.py needs this file complete
+        return many.decide_rows(self, S, self._layout(C))
 
     def tally(self, B):
         if self.settings:

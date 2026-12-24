@@ -391,6 +391,10 @@ If it turns out uninteresting, delete `addons/bucklin.py`. To share it, send the
 - **Start from the closest example.** IDS for anything over sets of candidates, Bucklin for anything over ranking places, the template for a plain total.
 - **Ask for help with the file and the error.** Sharing the add-on file, a small ballot example and the full error message makes it easy for someone else (or an AI assistant) to see the problem.
 
+### If your method is slow
+
+Voters who consider a move count it on 50 imagined polls, one after the other, by your decision function. The built-in methods count them all at once with a second function in `many.py`. An add-on can have one too: write a function that takes the features with all polls in front (`s["sum"]` is polls × candidates) and returns the winner probabilities (polls × candidates) and which polls it is sure of; the others (ties, cycles) go to your decision function. Enter it with `import many` and `many.ROWS[my_decision] = my_function`. This is optional and changes only the speed; `tests/test_methods.py` checks that both give the same result.
+
 ### Built-in features you can use without writing your own
 
 | Name | Summed over voters, it gives | Shape |

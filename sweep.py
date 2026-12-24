@@ -102,9 +102,13 @@ def main():
                     help="--engine inertia: one round's observed share against the uniform guess (default 4)")
     ap.add_argument("--memory", type=float, nargs="+", default=[None],
                     help="--engine inertia: each earlier round against the round after it (default 0.8)")
+    ap.add_argument("--draws", type=int, nargs="+", default=[None],
+                    help="--engine belief: draws that stand for the belief around the poll (default 50)")
+    ap.add_argument("--reversal", type=float, nargs="+", default=[None],
+                    help="--engine belief: extra cost of a ballot that reverses the voter's preferences (default 5)")
     ap.add_argument("--honesty", type=float, nargs="+", default=[None],
                     help="individual voters: the largest cost of voting insincerely, a share of the utility range "
-                         "(default 0.3)")
+                         "(default 0.3; belief 0.06)")
     ap.add_argument("--seeds", type=int, nargs="+", default=[1])
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--methods", nargs="+", default=None, help="run only these methods or groups (start from none); \"all\" for every method")

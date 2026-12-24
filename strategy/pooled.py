@@ -1,4 +1,4 @@
-"""Pooled discovery (run.py --engine pooled, the default since 2026-11-06): individual voters whose
+"""Pooled discovery (run.py --engine pooled, the default from 2026-11-06 to 2026-12-24): individual voters whose
 moves are found and valued per type of voter, by their order of the poll's top three, counting the
 round's polls again (answer_pooled); each voter then decides alone. strategy.rounds calls the engine
 (PooledEngine) once per round."""
@@ -6,6 +6,7 @@ import numpy as np
 
 from . import moves as mv
 from .common import IndividualVoters, judge, aims, honest_first, _PollChances
+from .measures import sincerity, worst_reversal
 from .polls import poll_totals, _widened, _leaders
 
 
@@ -33,7 +34,8 @@ def type_trust(trust, members, move_aims):
     return out
 
 
-def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, share, memory, search=0, rng=None):
+def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, share, memory, search=0, rng=None,
+                  reversal=None):
     """One round with pooled discovery (run.py --engine pooled). Discovery is shared, the
     decision individual:
     - Types: the voters by their order of the poll's places (up to three: the leaders and the next place,
@@ -58,6 +60,12 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
       members who made it, common.judge), and makes the most valuable move if that exceeds their cost
       (threshold), else votes sincerely. Among moves promising the same, the most honest
       (common.honest_first).
+    - With `reversal` (belief engine, --reversal) a voter's cost is not the same for every move but
+      threshold x (1 + reversal x R): R is how much further the ballot goes against their own preferences
+      than their honest ballot does (measures.sincerity: 0 no pair reversed, 1 the most dishonest ballot
+      the format allows). They make the move that gains most after its cost, if any gains.
+    - With memory["followers"] (belief.Followers) `share` is not fixed: each type expects what its members
+      saw their types do in the rounds before.
     Every voter of a type counts in its change, strategic or not: discovery does not know who follows.
     Returns the new ballots and the voters who vote strategically this round."""
     n, C = u.shape
@@ -88,11 +96,16 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
             memo[key] = count.decide_many(polls_T + D[None], C).mean(axis=0)
         return memo[key]
 
+    if "worst" not in memory:                      # the same in every round
+        memory["worst"] = worst_reversal(method, method.pref(u))
+    followers = memory.get("followers")            # what each voter expects of their type (belief engine)
     for key, mem in types.items():
         mem = np.array(mem)
         V = mem[able[mem]]
         if not len(V):
             continue
+        if followers is not None:
+            share = followers.expected(mem)
         A = min(places[:2], key=key.index)                   # the leader the type prefers
         Bo = places[1] if A == places[0] else places[0]
         moves = list(mv._naive(method.ballot, A, Bo))
@@ -145,11 +158,21 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
                 continue
             rho = type_trust(tr, mem, aims(moves[j - 1]))       # once per move: the type's lessons
             EU[j] = before + np.where(gain > 0, rho * gain, gain)
-        rows = np.flatnonzero(sel)                          # equal promises: the most honest (honest_first)
-        best = honest_first(method, EU, [sincere[V]] + [X[rows] for X in Xs], U, sincere[V], span[V])
+        rows = np.flatnonzero(sel)
+        limit = threshold[V]
+        worst = memory["worst"][V]
+        if reversal is not None:                            # each move at its own cost: compare what is left
+            honest = sincerity(method, sincere[V], U, worst)
+            for j, X in enumerate(Xs, 1):
+                against = np.maximum(honest - sincerity(method, X[rows], U, worst), 0)
+                changed = np.any(X[rows] != sincere[V], axis=1)
+                EU[j] -= threshold[V] * (1 + reversal * against) * changed * span[V]
+            limit = 1e-12                                   # above rounding: a move must leave something
+        # equal promises: the most honest (honest_first)
+        best = honest_first(method, EU, [sincere[V]] + [X[rows] for X in Xs], U, sincere[V], span[V], worst)
         promised = {j: Ps[j - 1] for j in range(1, len(EU))}
         value = (EU[best, np.arange(len(V))] - EU[0]) / span[V]
-        best = np.where(value > threshold[V], best, 0)
+        best = np.where(value > limit, best, 0)
         for i, v in enumerate(V):
             v = int(v)
             j = int(best[i])
@@ -157,9 +180,11 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
                 newB[v] = Xs[j - 1][np.flatnonzero(sel)[i]]
                 memory["last"][v] = (moves[j - 1], float(U[i] @ promised[j] - before[i]), float(before[i]))
                 memory.setdefault("held", {})[v] = moves[j - 1]
-                active[v] = True
+                active[v] = bool(np.any(newB[v] != sincere[v]))    # a move can leave a ballot as it is
             else:
                 memory.setdefault("held", {}).pop(v, None)
+        if followers is not None and (EU[1:] > EU[0] + 1e-9 * span[V]).any():    # a move was on offer
+            followers.observe(mem, float(active[mem].mean()))
     return newB, active
 
 

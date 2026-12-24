@@ -62,6 +62,11 @@ def false_positives(method, B, sincere, u, rng, samples=500, poll_size=0, poll_e
     preferences and transfers), on polls of poll_size voters scaled up, deviations x poll_error. The
     difference between the two views is the part of the false positives that comes from voters
     reading polls through the poll view, not from the ballots having moved.
+            "belief": the method's own count again, but every draw is the whole electorate with random
+    weights on its ballots (polls.belief_weights, spread as the engines' polls): with "count" a poll
+    holds few voters (12 of 99 at the defaults), so that a coalition of four appears in it as nobody
+    or as a bloc of eight, which overstates the losses of moves that pay only for a few (push-over).
+    Methods without feature sums are counted as with "count".
     base: the others' ballots (default: B, the ballots as cast). Given the ballots of the round
     before (the ones the voters' polls were taken of), each coalition's move is judged against what
     the voters saw when they made it: the others keep their ballots of that round, the coalition
@@ -69,7 +74,7 @@ def false_positives(method, B, sincere, u, rng, samples=500, poll_size=0, poll_e
     from the default is the part of the false positives that comes from everyone moving at once.
     Not covered: whether a more honest ballot than the sincere one would have done as well
     (levelling instead of a reversal), and coalitions across types."""
-    from .polls import default_poll_size, poll_totals, _leaders, _smaller, _widened
+    from .polls import belief_precision, belief_weights, default_poll_size, poll_totals, _leaders, _smaller, _widened
     B, sincere, u = np.asarray(B, float), np.asarray(sincere, float), np.asarray(u, float)
     O = B if base is None else np.asarray(base, float)          # the others' ballots
     n, C = u.shape
@@ -80,6 +85,9 @@ def false_positives(method, B, sincere, u, rng, samples=500, poll_size=0, poll_e
     if not changed.any():
         return out
     m = min(n, poll_size if poll_size > 0 else default_poll_size(n))
+    if view == "belief" and method.full is not None:
+        view = "count"
+    precision = belief_precision(n, m, poll_error)
     if view == "count":
         m = max(1, min(m, int(round(m / poll_error ** 2)))) if poll_error > 0 else m
     polls = np.stack([rng.choice(n, m, replace=False) for _ in range(samples)])
@@ -98,6 +106,22 @@ def false_positives(method, B, sincere, u, rng, samples=500, poll_size=0, poll_e
             rows = np.flatnonzero(np.any(X != O, axis=1))
             D = (pm.features(X[rows]) - F[rows]).sum(axis=0) if len(rows) else 0.0
             return pm.decide_many(tot + dev + D, C).mean(axis=0)
+    elif view == "belief":
+        F = method.features(O)
+        W = belief_weights(n, precision, samples, rng)
+
+        def winners_at(j):
+            if j not in widened:                   # a wider belief: a quarter of the precision per step
+                Wj = W if j == 0 else belief_weights(n, precision / 4 ** j, samples, rng)
+                widened[j] = method.decide_many(Wj @ F, C)
+            return widened[j]
+
+        def mean_polls(X):
+            rows = np.flatnonzero(np.any(X != O, axis=1))
+            T = W @ F
+            if len(rows):
+                T = T + W[:, rows] @ (method.features(X[rows]) - F[rows])
+            return method.decide_many(T, C).mean(axis=0)
     elif view == "count":
         def winners_at(j):
             if j not in widened:
@@ -107,7 +131,7 @@ def false_positives(method, B, sincere, u, rng, samples=500, poll_size=0, poll_e
         def mean_polls(X):
             return np.mean([method.tally(X[idx]) for idx in polls], axis=0)
     else:
-        raise ValueError(f"view must be 'count' or 'engine', not {view!r}")
+        raise ValueError(f"view must be 'count', 'belief' or 'engine', not {view!r}")
     places = [c for c in _leaders(winners_at, C, 3) if c is not None]
     span = u.max(axis=1) - u.min(axis=1)
     span = np.where(span > 1e-12, span, 1.0)

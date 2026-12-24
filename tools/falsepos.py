@@ -57,8 +57,9 @@ def main():
     ap.add_argument("--polls", type=int, default=500, help="polls of the cast ballots per coalition (500)")
     ap.add_argument("--share", default="1",
                     help="the share of a coalition that goes home (1: all of it; 'engine': the run's --coordination)")
-    ap.add_argument("--view", choices=["count", "engine"], default="count",
-                    help="polls counted by the method itself (count) or as the engines read them (engine: the poll view)")
+    ap.add_argument("--view", choices=["count", "belief", "engine"], default="count",
+                    help="polls counted by the method itself, on small samples (count) or on the whole electorate with "
+                         "random weights (belief), or as the engines read them (engine: the poll view)")
     ap.add_argument("--against", choices=["cast", "seen"], default="cast",
                     help="the others' ballots a move is judged against: as cast (cast), or those of the round "
                          "before, which the voters' polls were of (seen)")

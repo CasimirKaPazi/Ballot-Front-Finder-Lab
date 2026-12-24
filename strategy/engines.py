@@ -8,6 +8,8 @@ belong to some engines only (ENGINE_PARAMS); a results file stores them blank fo
 
 # The strategy engines (run.py --engine), the default first.
 ENGINES = {
+    "belief": "as pooled, the moves valued on many draws from one belief around the poll instead of on a few "
+              "polls (belief.BeliefEngine)",
     "pooled": "individual voters with pooled discovery: moves found and valued per type of voter "
               "(their order of the poll's top three) by counting the round's polls again (pooled.answer_pooled)",
     "arithmetic": "individual voters reading the average of the polls, moves valued by their worth in "
@@ -22,7 +24,7 @@ ENGINES = {
 }
 
 
-DEFAULT_ENGINE = "pooled"
+DEFAULT_ENGINE = "belief"                                 # pooled from 2026-11-06 to 2026-12-24
 
 
 # Run parameters that only some engines read: {parameter: (engines, default)}. A run with another
@@ -32,14 +34,22 @@ ENGINE_PARAMS = {
     "risk": (("groups",), 0),                                 # careful or bold by satisfaction instead
     "risk_tolerance": (("groups",), 0.1),
     "campaign": (("groups", "arithmetic", "exact"), 0.0),     # candidates recommend moves
-    "coordination": (("pooled", "arithmetic", "exact", "groups"), 0.25),   # groups: only with campaigns
-    "honesty": (("pooled", "arithmetic", "exact"), 0.3),
+    "coordination": (("pooled", "belief", "arithmetic", "exact", "groups"), 0.25),   # groups: only with campaigns
+    "honesty": (("pooled", "belief", "arithmetic", "exact"), 0.3),
+    "draws": (("belief",), 50),                               # draws that stand for the belief around the poll
+    "reversal": (("belief",), 5.0),                           # extra cost of reversing one's preferences
     "inertia": (("inertia",), 1.0),                           # the largest inertia of an adaptive voter
     "inertia_shape": (("inertia",), 1.0),                     # the distribution of inertia (1: uniform)
     "shares": (("inertia",), 4),                              # shares of the side a voter imagines moving
     "evidence": (("inertia",), 4.0),                          # one round's observed share against the guess
     "memory": (("inertia",), 0.8),                            # each earlier round against the next
 }
+
+
+# Defaults of single engines that differ from the ones above. Belief: the honesty cost that gives the
+# desertion of hopeless favourites surveys find under Plurality (docs/model.md, On a belief); 0.3 was
+# set with an engine whose voters overrate their moves.
+ENGINE_DEFAULTS = {"belief": {"honesty": 0.06}}
 
 
 def _number(x, default):
@@ -79,6 +89,8 @@ def engine_params(p):
     q = {k: v for k, v in p.items() if k not in ("individual", "response")}
     q["engine"] = engine_of(p)
     used = engine_uses(q)
+    own = ENGINE_DEFAULTS.get(q["engine"], {})
     for k, (_, default) in ENGINE_PARAMS.items():
+        default = own.get(k, default)
         q[k] = (default if q.get(k) in (None, "") else q[k]) if k in used else ""
     return q

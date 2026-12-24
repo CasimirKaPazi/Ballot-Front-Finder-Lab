@@ -78,7 +78,7 @@ def engine_settings(p):
     """The strategy settings one_election and previous_election read from a run's parameters p (through
     strategy.engine_params): the engine, the aggressive share (the ranking groups'
     fixed split; 0.5 where it has no effect, drawn all the same), whether campaigns and risk are on, the
-    coordination share (also what campaigns plan with) and the honesty cost; inertia_options: the inertia
+    coordination share (also what campaigns plan with) and the honesty cost; engine_options: the inertia
     engine's."""
     p = engine_params(p)                           # (also for callers that pass the parameters as they are)
     num = lambda k, d: float(d if p.get(k) in (None, "") else p[k])
@@ -87,13 +87,14 @@ def engine_settings(p):
             num("coordination", 0.25), num("honesty", 0.3))
 
 
-def inertia_options(p):
-    """The options of the inertia engine from a run's parameters (strategy.ENGINE_PARAMS), as respond
+def engine_options(p):
+    """The options of the inertia and belief engines from a run's parameters (strategy.ENGINE_PARAMS), as respond
     takes them; their defaults where blank (other engines)."""
     p = engine_params(p)
     num = lambda k: float(ENGINE_PARAMS[k][1] if p.get(k) in (None, "") else p[k])
     return {"inertia": num("inertia"), "inertia_shape": num("inertia_shape"), "shares": int(num("shares")),
-            "evidence": num("evidence"), "memory": num("memory")}
+            "evidence": num("evidence"), "memory": num("memory"), "draws": int(num("draws")),
+            "reversal": num("reversal")}
 
 
 def one_election(job):
@@ -266,7 +267,7 @@ def one_election(job):
                           poll_error=poll_error, report=rounds, aggressive=aggressive, start=B0,
                           adaptive=adaptive, activated=act, campaign=camp, risk=risk, cstats=cst,
                           leaders=lead, engine=engine, coordination=phi, honesty=honesty, race=race,
-                          **inertia_options(p))
+                          **engine_options(p))
             for r, (B, settled, sin) in zip(rounds, res):
                 if racing:                              # the field of this round
                     f_r, moved = field_at.get(r, (rc.f, rc.moves)) if r > 0 else (field, 0)
@@ -472,6 +473,10 @@ def check_params(a, error):
         error("--evidence must be at least 0")
     if any(not 0 <= v <= 1 for v in with_default("memory")):
         error("--memory must be between 0 (only the current round) and 1 (every round alike)")
+    if any(v < 1 or v != int(v) for v in with_default("draws")):
+        error("--draws must be a whole number, 1 or more")
+    if any(v < 0 for v in with_default("reversal")):
+        error("--reversal cannot be negative")
     if engines == ["inertia"] and any(v not in (None, 0) for v in vals("search")):
         error("--search has no effect with --engine inertia (no search yet)")
     if any(v < 0 for v in with_default("honesty")):
@@ -519,11 +524,16 @@ def strategy_text(p, n):
                 + (f", shape {g('inertia_shape')}" if float(g("inertia_shape")) != 1 else "")
                 + f"; {int(float(g('shares')))} shares, evidence {g('evidence')}, memory {g('memory')})"
                 + lazy + prev)
-    if e == "pooled":
-        return (f"{g('rounds')} poll round(s), {g('samples')} polls of {ps} voters, poll error {g('poll_error')}x, "
+    if e in ("pooled", "belief"):
+        polls = (f"{g('samples')} polls of {ps} voters, poll error {g('poll_error')}x" if e == "pooled" else
+                 f"a belief around the last round's ballots as wide as polls of {ps} voters, poll error "
+                 f"{g('poll_error')}x ({g('draws')} draws)")
+        return (f"{g('rounds')} poll round(s), {polls}, "
                 f"individual voters with pooled discovery (the moves that pay for {g('coordination')} of each type "
-                f"of voter, by their order of the poll's top three, counted on the polls; a voter makes one if it "
+                f"of voter, by their order of the poll's top three, counted on {'the polls' if e == 'pooled' else 'the draws'}; a voter makes one if it "
                 f"gains more than a cost up to {g('honesty')} of their utility range"
+                + (f", up to {1 + float(g('reversal')):g} times that the further the ballot goes against their own preferences"
+                   if e == "belief" and float(g("reversal")) else "")
                 + (f"; search {g('search')}" if int(g("search") or 0) else "") + ")" + lazy + prev)
     if e in ("arithmetic", "exact"):
         return (f"{g('rounds')} poll round(s), the average of {g('samples')} polls of {ps} voters, poll error {g('poll_error')}x, "
@@ -542,7 +552,7 @@ def strategy_text(p, n):
 PARAMS = ["voters", "cands", "model", "dims", "zipf", "clusters", "spread", "salience", "salience_exponent", "fixed_variance", "field_kappa", "field_salience", "noise_strength", "ks_alpha", "ks_cut", "ks_shared", "width", "utility", "cand_dispersion", "cand_shift", "rounds", "samples",
           "strategic", "adaptive", "aggressive", "lazy", "max_score", "exits", "clones", "poll_size", "poll_error", "search",
           "start", "seed", "campaign", "risk", "risk_tolerance", "coordination", "engine", "cands_vote", "honesty", "inertia",
-          "inertia_shape", "shares", "evidence", "memory", "race_cost"]
+          "inertia_shape", "shares", "evidence", "memory", "race_cost", "draws", "reversal"]
 # Run parameters added later, with the value that gives the earlier behaviour: filled in where a caller
 # leaves them out (simulate), so callers written before them keep working. The engine and its parameters
 # are filled by strategy.engine_params (no engine, and no --individual: the ranking groups).
@@ -592,7 +602,7 @@ def previous_election(args):
                           samples=p["samples"], poll_size=p["poll_size"], search=p["search"], strategic=strategic,
                           poll_error=p["poll_error"], aggressive=aggressive, adaptive=adaptive,
                           campaign=camp, risk=risk, engine=engine, coordination=phi, honesty=honesty,
-                          **inertia_options(p))
+                          **engine_options(p))
     set_voter_lazy(None)
     set_voter_approval(None)
     set_candidates(None)
@@ -949,7 +959,8 @@ def parser():
     ap.add_argument("--engine", default=DEFAULT_ENGINE, choices=list(ENGINES),
                     help="the strategy engine (docs/model.md, Strategy engines): pooled (the default since 2026-11-06: "
                          "individual voters, the moves of the ranking groups found and valued per type of voter, by "
-                         "their order of the poll's top three, counting the round's polls again); arithmetic "
+                         "their order of the poll's top three, counting the round's polls again); belief (as pooled, the moves "
+                         "valued on --draws draws from one belief around the poll, not on a few polls); arithmetic "
                          "(individual voters reading the average of the polls, a move valued by its worth in voters "
                          "switching from the poll winner); exact (as arithmetic, the averaged poll counted again "
                          "with the move: a variant for analysis, much slower); groups (the ranking groups, the "
@@ -958,6 +969,13 @@ def parser():
                          "ballot by more than their inertia). Until version 3.0.0: --individual and --response")
     ap.add_argument("--individual", default=None, help=argparse.SUPPRESS)     # replaced by --engine (an error)
     ap.add_argument("--response", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--draws", type=int, default=None,
+                    help="--engine belief: how many draws stand for the belief around the poll (default 50). More "
+                         "make the expected gains more exact; they do not mean more polls (--samples has no effect)")
+    ap.add_argument("--reversal", type=float, default=None,
+                    help="--engine belief: how much more it costs a voter to reverse their own preferences: their cost "
+                         "(--honesty) is multiplied by 1 + this for the most dishonest ballot the format allows, by less "
+                         "for milder reversals, and not raised for exaggeration (default 5)")
     ap.add_argument("--inertia", type=float, default=None,
                     help="--engine inertia: an adaptive voter's inertia is a personal share, uniform from 0 to "
                          "this, of their utility range; they leave their honest ballot only for a move that beats "
@@ -990,14 +1008,14 @@ def parser():
                          "round, planned with --coordination of their audience following (docs/campaigns.md); "
                          "0 = off (default)")
     ap.add_argument("--coordination", type=float, default=None,
-                    help="individual voters (pooled, arithmetic, exact): the share of their camp (the voters with "
-                         "the same favourite; pooled: of their type) a voter expects to vote as they do; with "
+                    help="individual voters (pooled, belief, arithmetic, exact): the share of their camp (the voters with "
+                         "the same favourite; pooled and belief: of their type) a voter expects to vote as they do; with "
                          "--campaign 1: the share of their audience a candidate plans with (default 0.25)")
     ap.add_argument("--honesty", type=float, default=None,
-                    help="individual voters (pooled, arithmetic, exact): an adaptive voter's cost of voting "
+                    help="individual voters (pooled, belief, arithmetic, exact): an adaptive voter's cost of voting "
                          "insincerely is a personal share, uniform from 0 to this, of their utility range; they "
-                         "make a move only if it gains more (default 0.3, about the strategic voting measured under "
-                         "Plurality)")
+                         "make a move only if it gains more (default 0.3; belief 0.06, which gives "
+                         "the desertion surveys measure under Plurality)")
     ap.add_argument("--lazy", type=float, default=0.0,
                     help="laziness of honest ballots, 0..1: each voter has a cut drawn between 0 and this, and ranks, "
                          "approves or scores only candidates whose utility, stretched to 0..1 between least and most "

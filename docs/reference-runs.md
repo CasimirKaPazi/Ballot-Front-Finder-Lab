@@ -1,8 +1,8 @@
 # Reference Runs
 
-A fresh set of runs with version 3.0.0 (individual voters as the default strategy engine, finding their moves by pooled discovery and each weighing the value of a move against a personal cost of voting insincerely; candidates chosen among the voters; the field as drawn by default, strategic nomination as a family of conditions), for comparison and as the base for new tests: the defaults, a large base, the main robustness tests, strategic nomination in several forms and a vse-sim-like setting. This file says how to make them again. It can also serve as the README of a repository of the results.
+A fresh set of runs with version 3.0.0 (individual voters as the default strategy engine, finding their moves by pooled discovery, valuing them on a belief around the poll and each weighing that value against a personal cost of voting insincerely; candidates chosen among the voters; the field as drawn by default, strategic nomination as a family of conditions), for comparison and as the base for new tests: the defaults, a large base, the main robustness tests, strategic nomination in several forms and a vse-sim-like setting. This file says how to make them again. It can also serve as the README of a repository of the results.
 
-The set is chosen to show how robust the findings are, not to tune the model: the tests that only served to set the model's defaults (noise strength, dimensions and the like; see [journal.md](journal.md)) are not repeated. The parameters of the strategy engine are tested, since individual voters depend on them directly: the poll error sets how flat the chances are, the coordination how many of their camp a voter expects to act alike, and the honesty cost how much a move must gain, and the number of polls how noisy the voters' picture of the chances is.
+The set is chosen to show how robust the findings are, not to tune the model: the tests that only served to set the model's defaults (noise strength, dimensions and the like; see [journal.md](journal.md)) are not repeated. The parameters of the strategy engine are tested, since individual voters depend on them directly: the poll error sets how flat the chances are, the coordination how many of their camp a voter expects to act alike, the honesty cost how much a move must gain, and the reversal cost how much more a move must gain that goes against the voter's own preferences.
 
 Strategic nomination is not part of the base. Its model is crude (nothing fixes the cost of a move, how often candidates reconsider, how far they foresee the result), and it changes the results a lot: most methods move towards the Condorcet corner, the methods that attract clones away from it. So it is run as a family of conditions from none to cheap moves in every round, and a method is read by the area its results span across them (`compare.py --trace`), with the conditions at the corners as the extremes. For that, the conditions should stay within what a real election could look like: a setting far outside it marks a corner of every method's area and says more about the setting than about the methods. The one deliberate extreme is the strategic share of 1 (every voter strategic), as the upper bound of strategy.
 
@@ -37,9 +37,10 @@ python sweep.py --model ks-quinn --utility linear --strategic 0.5 1 --adaptive 0
 # 2. Strategy
 python sweep.py --strategic 0.5 1 --adaptive 0 --elections 2000 --methods extended --out $R/strategic-share  # 3.7
 python sweep.py --coordination 0 0.1 0.5 --elections 2000 --methods extended --out $R/coordination        # 5.7
-python sweep.py --honesty 0.1 1 --elections 2000 --methods extended --out $R/honesty                     # 4
+python sweep.py --honesty 0.02 0.2 --elections 2000 --methods extended --out $R/honesty                     # 4
 python sweep.py --poll-error 1 4 --elections 2000 --methods extended --out $R/poll-error                   # 4
-python sweep.py --samples 5 20 --elections 2000 --methods extended --out $R/samples                      # 6
+python sweep.py --reversal 0 10 --elections 2000 --methods extended --out $R/reversal                    # 4
+python run.py --engine pooled --elections 2000 --methods extended --out $R/pooled                         # 2
 python sweep.py --rounds 1 2 4 5 --elections 2000 --methods extended --out $R/rounds                       # 2.7 (one run)
 python run.py --start previous --elections 2000 --methods extended --out $R/lockin                         # 2.4
 python sweep.py --campaign 0 1 --engine arithmetic --strategic 0 1 --elections 2000 --methods extended --out $R/campaigns   # 14
@@ -70,6 +71,8 @@ python run.py --lazy 0.25 --cand-dispersion 0.8 --poll-error 4 --elections 2000 
 
 About 130 units in all (about 19 hours on two cores at the time of measuring; the units of the nomination runs are estimates until timed), a third of them for campaigns, groups and candidates; the analysis below adds about one to two hours. If that is too long, these come first (about 50 units): the defaults, the base, strategic share, coordination, honesty, poll error, groups, nomination before and in the race, the utility fall-off (width and utility), models and the vse-sim setting; the rest can follow. Every run can be interrupted and continued with the same command plus `--resume`; the same way, a finished run can be extended with a larger `--elections`.
 
+**Also left out: the number of draws** (`--draws`): it only makes the expected gains more exact, and 200 instead of 50 changes little (journal, 2026-12-23).
+
 **Left out, from the results of version 1.0.0** (findings.md of those runs): smaller polls (only the methods that strategy repairs, which the poll error test covers), 49 voters (the base's order of methods, as from noise), scores 0–9 (no clear change; the effect is at 0–99), width 2.8 (the same as width 1.4 and linear utility, further along), laziness 0.1 (hardly a change), 5, 7 and 9 candidates (the trends are monotone, the endpoints carry them), poll rounds beyond 5 (the result settles after the first rounds). Also left out: random variations of the moves (`--search`, no effect beyond noise in their first trial, journal 2026-10-31) and a lock-in test with nomination (the lock-in test runs on the field as drawn, like the base; nomination has its own family of runs).
 
 What each part answers:
@@ -81,10 +84,11 @@ What each part answers:
 | vsesim | close to vse-sim: Quinn's hierarchical model as in its code, linear utility, 40 voters, scores 0–10, a fixed share of strategic voters answering one poll, a fixed field of candidates apart from the voters; vse-sim's methods |
 | strategic-share | a fixed share of always-strategic voters (half, all) instead of adaptive voters |
 | coordination | individual voters expecting nobody but themselves (0), a tenth or half of their camp to vote as they do, instead of a quarter (the base) |
-| honesty | the cost of voting insincerely up to a tenth or the whole of a voter's utility range instead of 0.3: about twice and a third as much strategy |
+| honesty | the cost of voting insincerely a third (0.02) and about three times (0.2) as large as in the base (0.06): much more and much less strategy |
 | poll-error | voters treating polls as exactly as precise as their sampling error (1) or four times less precise (4), instead of twice: the poll error sets how flat the chances are, and so how much a move gains |
-| samples | 5 and 20 polls per round instead of 10, each with the same spread. With pooled discovery the voters' picture of the chances becomes finer with more polls: with few polls each move's value is a coarse estimate, and voters taking the best of several such values overreact to lucky ones (journal, 2026-11-06, 2026-11-23). The base has 10 since 2026-11-23 (5 before); 5 shows which methods are sensitive to overreacting to noisy information, 20 how far 10 is from settled results. |
-| rounds | one, two, four and five poll rounds (three in the base), all from one run: does the result settle, now that voters judge their moves from round to round? |
+| reversal | no extra cost for reversing one's own preferences (0), and twice the base's (10): how much the results depend on this judgement, above all for IRV (push-over) and the score methods (exaggeration). The honesty cost stays, so the amount of strategy changes too |
+| pooled | the engine that was the default until 2026-12-24 (moves valued on ten simulated polls): how much the findings depend on the change |
+| rounds | one, two, four and five poll rounds (three in the base), all from one run: does the result settle, now that voters learn from round to round how many follow? |
 | lockin | the first poll from a previous election's strategic result (its ballots carried over to a field that can differ): can the electorate leave a strategic state? |
 | campaigns | candidates recommending moves to their audience, with adaptive and with all voters strategic: how much coordination by campaigns changes. Campaigns need the arithmetic (`--response arithmetic`), so the test brings its own baseline without campaigns (campaign 0), with adaptive and with all voters strategic |
 | groups | the ranking groups (the engine of version 1.0.0) instead of individual voters, at the defaults and with all voters strategic: how much the findings depend on the strategy engine |
@@ -105,7 +109,7 @@ What each part answers:
 ## Analysis
 
 ```
-for t in strategic-share coordination honesty poll-error samples rounds lockin campaigns groups laziness nomination-before nomination-race nomination-free nomination-parts/exits nomination-parts/clones models width utility cand-dispersion cand-shift candidates voters hard; do
+for t in strategic-share coordination honesty reversal poll-error pooled rounds lockin campaigns groups laziness nomination-before nomination-race nomination-free nomination-parts/exits nomination-parts/clones models width utility cand-dispersion cand-shift candidates voters hard; do
     python analyze.py $R/base $R/$t                   # -> $R/$t/analysis-vs-base/
 done
 python analyze.py $R/base                             # -> $R/base/analysis/: the base on its own (manipulation test)

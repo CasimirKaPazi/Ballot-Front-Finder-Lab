@@ -32,6 +32,7 @@ The modules:
   polls.py        polls, their deviations and leaders
   measures.py     sincerity, fidelity, implied values, kinds of strategy
   groups.py       the ranking groups (--engine groups)
+  belief.py       pooled discovery on a belief around the poll (--engine belief)
   individual.py   individual voters reading the average of the polls (--engine arithmetic, exact)
   pooled.py       pooled discovery (--engine pooled)
   inertia.py      reasoning from home, sides and inertia (--engine inertia, experimental)

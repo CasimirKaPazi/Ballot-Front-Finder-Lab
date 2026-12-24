@@ -71,7 +71,7 @@ class _PollChances:
         self.P = P
 
 
-def honest_first(method, EU, ballots, U, sincere, span):
+def honest_first(method, EU, ballots, U, sincere, span, worst=None):
     """The move each voter makes among equally valuable ones: per voter (columns of EU, rows: the options,
     the sincere ballot first), the most valuable option; where several promise the same (within 1e-9 of
     the voter's utility range), the most sincere of them (strategy.measures.sincerity: the fewest and
@@ -80,7 +80,7 @@ def honest_first(method, EU, ballots, U, sincere, span):
     the same moves for every format, a compromise or burial often promises exactly what levelling
     does, and the first in the list would win).
     ballots: per option the ballots of the voters (rows as the columns of EU); sincere: their sincere
-    ballots; span: their utility ranges."""
+    ballots; span: their utility ranges; worst: as in sincerity."""
     from .measures import sincerity, fidelity
     best = np.argmax(EU, axis=0)
     top = EU.max(axis=0)
@@ -95,7 +95,7 @@ def honest_first(method, EU, ballots, U, sincere, span):
         for j in opts:
             if j not in cache:
                 X = ballots[j]
-                cache[j] = (sincerity(method, X, U), fidelity(method, X, U, sincere))
+                cache[j] = (sincerity(method, X, U, worst), fidelity(method, X, U, sincere))
             s, f = cache[j]
             keys.append((-round(float(s[i]), 9), -round(float(f[i]), 9), int(j)))
         best[i] = min(keys)[2]

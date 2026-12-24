@@ -190,6 +190,26 @@ for name, m in METHODS.items():
         assert np.allclose(m.decide_many(S2[None], B.shape[1])[0], m.tally(B2)), name
 print("incremental feature sums ok")
 
+# Counting many polls at once (many.py) gives what the methods' own decisions give, row by row: polls as
+# voters imagine them (random weights on the ballots), and small whole counts, which are full of ties
+import many as _many
+_rm = np.random.default_rng(77)
+_checked = 0
+for name, m in METHODS.items():
+    view = m.poll_view()
+    if view.decide not in _many.ROWS:
+        continue
+    for voters, cands in ((25, 5), (9, 3), (12, 2)):
+        _Um = _rm.random((voters, cands))
+        _Fm = view.features(m.sincere(_Um))
+        _weights = np.concatenate([_rm.dirichlet(np.ones(voters), 40) * voters,
+                                   _rm.multinomial(voters, np.ones(voters) / voters, 40)])
+        _Sm = _weights @ _Fm
+        _one_by_one = np.array([view.decide_many(row[None], cands)[0] for row in _Sm])
+        assert np.allclose(view.decide_many(_Sm, cands), _one_by_one, atol=1e-9), (name, voters, cands)
+    _checked += 1
+print("many polls at once ok:", _checked, "methods")
+
 # Winner's worst margin: a 70:29 Condorcet winner has +41 points, the loser -41;
 # in a 2:1 cycle every candidate's worst margin is -33 points
 from metrics import worst_margins
@@ -2043,8 +2063,57 @@ _errs.clear()
 _run.check_params(_ns(engine="groups", campaign=1.0, coordination=0.5), _errs.append)
 _run.check_params(_ns(engine="arithmetic", campaign=1.0), _errs.append)
 assert not _errs, _errs
-assert _run.default_params()["engine"] == "pooled" and _run.default_params()["search"] == 0
+assert _run.default_params()["engine"] == "belief" and _run.default_params()["search"] == 0
 print("strategy engines ok")
+
+# The belief engine (run.py --engine belief, strategy/belief.py): its draws are possible electorates
+# (weights of the ballots, positive, summing to the electorate) and spread as the other engines' polls do
+from strategy.polls import belief_precision as _bp, belief_weights as _bw, poll_totals as _pt
+_W = _bw(99, _bp(99, 49, 2.0), 20000, np.random.default_rng(1))
+assert (_W > 0).all() and np.allclose(_W.sum(axis=1), 99)
+_Fb, _tb, _Tb = _pt(_pmp, _sp, np.stack([np.random.default_rng([2, i]).choice(99, 49, replace=False) for i in range(20000)]), 99, 49)
+assert np.allclose((_W @ _Fb).mean(axis=0), _tb, atol=0.5)
+assert np.allclose((_W @ _Fb).std(axis=0), 2.0 * (_Tb - _tb).std(axis=0), rtol=0.05)
+assert (_bw(99, _bp(99, 49, 0.0), 3, np.random.default_rng(1)) == 1).all()                # no poll error: certain
+# always strategic voters under Plurality with a hopeless third place desert it; repeatable; --draws only here
+from strategy import respond as _resp
+_kw = dict(rounds=1, engine="belief", draws=300)
+_Bb = _resp(_Mp, _up, np.random.default_rng(5), **_kw)[0]
+assert (np.argmax(_Bb[79:], axis=1) == 1).all() and (np.argmax(_Bb[:40], axis=1) == 0).all()
+assert (_Bb == _resp(_Mp, _up, np.random.default_rng(5), **_kw)[0]).all()
+assert _ep2({"engine": "belief"})["draws"] == 50 and _ep2({"engine": "pooled"})["draws"] == ""
+_errs.clear()
+_run.check_params(_ns(engine="pooled", draws=100), _errs.append)
+assert len(_errs) == 1 and "--draws" in _errs[0], _errs
+assert _ep2({"engine": "belief"})["honesty"] == 0.06 and _ep2({"engine": "pooled"})["honesty"] == 0.3
+# what voters expect of their type: the guess, then the average of it and what they saw
+from strategy.belief import Followers as _Fo
+_fo = _Fo(4, 0.25)
+_fo.observe(np.array([0, 1]), 1.0)
+assert _fo.expected(np.array([0, 1])) == 0.625 and _fo.expected(np.array([2, 3])) == 0.25
+_fo.observe(np.array([0, 1]), 1.0)
+assert np.isclose(_fo.expected(np.array([0, 2])), (0.75 + 0.25) / 2)
+# the extra cost of reversals (--reversal): a voter for whom pushing over a disliked candidate would pay
+# only under a flat cost stops at a milder move or stays honest; exaggeration costs no more than before
+from strategy.measures import sincerity as _sinc
+_Mr, _rr = METHODS["IRV"], np.random.default_rng(3)
+_flat = _graded = 0.0
+for _ in range(12):
+    _ur = _rr.random((60, 4))
+    for _x in (0.0, 5.0):
+        _Br = _resp(_Mr, _ur, np.random.default_rng(1), rounds=2, engine="belief", honesty=0.02, reversal=_x,
+                    strategic=np.zeros(60, bool), adaptive=np.linspace(0, 1, 60))[0]
+        _lost = (1 - _sinc(_Mr, _Br, _ur)).sum()
+        if _x: _graded += _lost
+        else: _flat += _lost
+assert 0 <= _graded < _flat, (_graded, _flat)
+assert _ep2({"engine": "belief"})["reversal"] == 5.0 and _ep2({"engine": "pooled"})["reversal"] == ""
+# a voter whose move leaves their ballot as it is does not count as strategic
+_act = {}
+_Bb = _resp(_Mp, _up, np.random.default_rng(5), activated=_act, strategic=np.zeros(len(_up), bool),
+            adaptive=np.zeros(len(_up)), **_kw)[0]
+assert np.isclose(max(_act.values()), np.any(_Bb != _sp, axis=1).mean())
+print("belief engine ok")
 
 
 # Soft counts (compose.soft): a clip per pair, winning votes and pairwise opposition; abs, minimum,

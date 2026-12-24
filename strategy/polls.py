@@ -31,6 +31,26 @@ def poll_totals(pm, B, polls, n, m):
     return F, F.sum(axis=0), W @ F
 
 
+def belief_precision(n, m, poll_error):
+    """The precision s of the belief that spreads as far around the true shares as the engines' polls do:
+    a share p of polls of m of the n voters, deviations x poll_error, has the variance
+    poll_error**2 p (1 - p) (n - m) / (m (n - 1)), a Dirichlet belief p (1 - p) / (s + 1)."""
+    if poll_error <= 0 or m >= n:
+        return np.inf
+    return max(m * (n - 1) / (poll_error ** 2 * (n - m)) - 1.0, 0.5)
+
+
+def belief_weights(n, s, count, rng):
+    """`count` draws from a voter's belief about the electorate, as weights of the n ballots a poll was
+    taken of (rows, each summing to n): Dirichlet with precision s, every ballot expected alike. The
+    totals of a draw (weights @ features) are those of a possible electorate: never negative, and
+    consistent with each other, unlike sampled totals with their deviations widened."""
+    if not np.isfinite(s):
+        return np.ones((count, n))
+    W = np.maximum(rng.standard_gamma(s / n, size=(count, n)), 1e-300)
+    return W * (n / W.sum(axis=1, keepdims=True))
+
+
 def _widened(tot, dev, j):
     """Polls with deviations x 2**j. For j > 0 each count is kept on the same side of zero as the
     true count (counts are >= 0, veto counts <= 0): far-widened polls can otherwise produce

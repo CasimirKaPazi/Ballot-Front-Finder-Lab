@@ -60,7 +60,7 @@ CONDITIONS = [
     ("adaptive", {"strategic": 0.2, "adaptive": 0.6, "lazy": 0.4, "rounds": 3}),
     ("linear", {"utility": "linear", "exits": 1, "clones": 1}),   # linear utility, with nomination
     ("quadratic", {"utility": "quadratic"}),                     # quadratic utility
-    # individual voters (pooled the default engine since 2026-11-06; the conditions above are the ranking groups)
+    # individual voters (the default engine: pooled from 2026-11-06, belief since 2026-12-24; the conditions above are the ranking groups)
     ("individual", {"engine": "arithmetic", "search": 0, "strategic": 0.2, "adaptive": 0.8, "rounds": 3}),
     ("individual-campaign", {"engine": "arithmetic", "campaign": 1.0, "coordination": 0.25, "search": 1, "strategic": 1.0,
                              "adaptive": 0.0, "rounds": 3}),           # with campaigns and discovery
@@ -69,8 +69,9 @@ CONDITIONS = [
                                         "rounds": 1}),       # the previous ballots carried to another field
     ("pooled", {"engine": "pooled", "search": 0, "strategic": 0.2, "adaptive": 0.8, "rounds": 3}),
     ("pooled-search", {"engine": "pooled", "search": 3, "strategic": 1.0, "adaptive": 0.0,
-                       "rounds": 2}),                       # pooled discovery (the default since 2026-11-06), with search
+                       "rounds": 2}),                       # pooled discovery, with search
     ("pooled-previous", {"engine": "pooled", "search": 0, "start": "previous"}),
+    ("belief", {"engine": "belief", "search": 0, "strategic": 0.2, "adaptive": 0.8, "rounds": 3}),   # the default since 2026-12-24
     ("exact", {"engine": "exact", "search": 0, "rounds": 2}),   # the exact response (a variant)
     # the ranking groups with risk and with campaigns, campaigns with the exact response (since 3.0.0)
     ("risk", {"risk": 1, "risk_tolerance": 0.2, "adaptive": 0.4, "strategic": 0.3, "rounds": 3}),

@@ -151,6 +151,8 @@ ADDED_COLUMNS = {
     "shares": (None, "3.0.0, the inertia engine's options: their defaults for its runs"),
     "evidence": (None, "3.0.0, the inertia engine's options: their defaults for its runs"),
     "memory": (None, "3.0.0, the inertia engine's options: their defaults for its runs"),
+    "draws": (None, "2026-12-23, the belief engine: blank for every other engine"),
+    "reversal": ("0", "2026-12-24, the belief engine: older runs of it had the same cost for every move"),
     "honesty": ("none", "2026-11-04, cost of voting insincerely (individual voters): older runs used a stake threshold and a worth test instead"),
     "cands_vote": ("0", "2026-11-03, candidates who vote: older runs had candidates apart from the voters"),
     "race_cost": ("inf", "2026-11-18, nomination in the race: older runs nominated before the race only"),
@@ -993,7 +995,7 @@ def label(key, varying, first):
 POINT_KEYS = {"rb": "random ballot", "rc": "random candidate", "ml": "maximal lottery", **DERIVED_POINTS, **REF_POINTS,
               "mirror": MIRROR}   # --points
 PARAM_NAMES = {"engine": "engine", "inertia": "inertia", "inertia_shape": "inertia shape", "shares": "shares guessed",
-               "evidence": "evidence per round", "memory": "memory", "honesty": "honesty cost", "campaign": "campaigns", "coordination": "coordination share", "risk": "risk by satisfaction",
+               "evidence": "evidence per round", "memory": "memory", "draws": "belief draws", "reversal": "reversal cost", "honesty": "honesty cost", "campaign": "campaigns", "coordination": "coordination share", "risk": "risk by satisfaction",
                "risk_tolerance": "risk tolerance", "cands": "candidates", "strategic": "strategic share", "max_score": "max score",
                "rounds": "poll rounds", "poll_size": "poll size", "poll_error": "poll error",
                "aggressive": "aggressive share", "start": "first poll", "cand_dispersion": "candidate dispersion", "cands_vote": "candidates vote", "race_cost": "race cost",
@@ -1004,7 +1006,7 @@ PARAM_NAMES = {"engine": "engine", "inertia": "inertia", "inertia_shape": "inert
                "field_kappa": "field saturation", "field_salience": "salience field",
                "noise_strength": "noise strength", "adaptive": "adaptive share", "utility": "utility"}
 LEARNING_ONLY = {"rounds", "samples", "strategic", "adaptive", "poll_size", "poll_error", "search",
-                 "aggressive", "start", "campaign", "risk", "risk_tolerance", "coordination", "engine", "honesty", "inertia", "inertia_shape", "shares", "evidence", "memory"}   # same electorates
+                 "aggressive", "start", "campaign", "risk", "risk_tolerance", "coordination", "engine", "honesty", "inertia", "inertia_shape", "shares", "evidence", "memory", "draws", "reversal"}   # same electorates
 SAME_ELECTORATES = LEARNING_ONLY | {"max_score", "exits", "clones", "lazy", "race_cost"}  # same electorates (honest results may differ)
 
 

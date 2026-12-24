@@ -27,16 +27,18 @@ def worst_reversal(method, P):
     return BALLOTS[method.ballot].worst(P)
 
 
-def sincerity(method, B, u):
+def sincerity(method, B, u, worst=None):
     """Per voter, how far the ballot goes against the voter's own preferences, within its format:
     1 - R(B) / R_max. R is the reversal mass: the sum of u[a] - u[b] over the pairs the voter prefers
     a > b but the ballot puts b above a. Ties (exaggeration, levelling, unranked candidates) are not
     reversals and cost nothing: they say less, not something false (fidelity measures how much is
     said). R_max is the reversal mass of the most dishonest ballot the format allows (worst_reversal),
     so 0 means "as much against your own preferences as this ballot format permits", in every format.
-    Preferences are method.pref(u) (reversed for the Inverse-* methods)."""
+    Preferences are method.pref(u) (reversed for the Inverse-* methods).
+    worst: worst_reversal(method, method.pref(u)), where the caller already has it."""
     P = method.pref(u)
-    worst = worst_reversal(method, P)
+    if worst is None:
+        worst = worst_reversal(method, P)
     return 1 - _reversal_mass(_marks(method, B), P) / np.where(worst > 1e-12, worst, 1)
 
 
