@@ -1200,17 +1200,14 @@ for _ in range(30):
     _pr = maximal_lottery(_Mr)
     assert abs(_pr.sum() - 1) < 1e-9 and _pr.min() >= 0 and (_pr @ _Mr).min() > -1e-7
 print("maximal lottery ok")
-# Further reference points (metrics.reference_points): a
-# Condorcet winner is elected by both CW points; the random pair counts each pair's majority
+# Further reference points (metrics.reference_points): the candidate nearest the centre of the voters
 from metrics import reference_points
-_u3 = np.array([[1.0, 0.5, 0.0]] * 3 + [[0.0, 1.0, 0.5]] * 2, float)       # B beats A 2:3? no: A 3, B 2 first
+_u3 = np.array([[1.0, 0.5, 0.0]] * 3 + [[0.0, 1.0, 0.5]] * 2, float)
 _m3 = worst_margins(_u3)
 _pos = np.array([[0.0], [0.0], [0.0], [1.0], [1.0]])
 _cpos = np.array([[0.0], [1.0], [2.0]])
 _rp = reference_points(_u3, _m3, _pos, _cpos)
 _U3 = _u3.sum(axis=0)
-assert abs(_rp["U_cwrb"] - _U3[0]) < 1e-12 and abs(_rp["U_cwuw"] - _U3[0]) < 1e-12        # A is the Condorcet winner
-assert abs(_rp["U_pair"] - (2 * _U3[0] + _U3[1]) / 3) < 1e-12                              # A, A, B win the 3 pairs
 assert abs(_rp["U_median"] - _U3[0]) < 1e-12 and abs(_rp["U_mean"] - _U3[0]) < 1e-12      # centre at 0.4: nearest A
 print("reference points ok")
 # CW else Score loser and CL else Score winner (references, tests of the measures): A beats B and C,
@@ -1849,22 +1846,24 @@ assert _span(_us, _wmg(_us)).tolist() == [False, True, False]             # B: C
 _ut = np.array([[1.0, 0.0, 0.5]] * 5 + [[0.0, 1.0, 0.95]] * 4)           # A wins pairwise, C has the best total
 assert _span(_ut, _wmg(_ut)).tolist() == [True, False, True]
 print("trade-off span ok")
-# natural baseline (analyze.lead): against every lottery of the trivial rules, ahead by at least this much on
-# one axis; negative: a lottery is better by that much on both
+# distance beyond a set of points (analyze.beyond): against every lottery of them, ahead by at least this much
+# on one axis; negative: a lottery is better by that much on both
 import analyze as _an
 _T = np.array([[0.0, 0.0], [0.5, 0.9], [0.9, 0.4], [0.6, 0.6]])          # (0.6, 0.6) lies inside
 _X = np.array([[0.9, 0.9], [0.5, 0.5], [0.9, 0.4], [1.0, 0.0], [-1.0, -1.0], [0.6, 0.6]])
-_ld = _an.lead(_T, _X)
+_ld = _an.beyond(_T, _X)
 # (0.9, 0.9) minus d on both axes meets the edge (0.5, 0.9)-(0.9, 0.4) at d = 0.4 / 1.8; the points on or
 # below the diagonal are beaten on both axes by the edge's point (0.5 + 0.4 * 4/9) on the diagonal; (0.9, 0.4) is
-# a trivial rule itself; (1, 0) is ahead of every lottery by 0.1 on VSE
+# one of the points itself; (1, 0) is ahead of every lottery by 0.1 on VSE
 _q = 0.5 + 0.4 * 4 / 9
 assert np.allclose(_ld, [0.4 / 1.8, 0.5 - _q, 0.0, 0.1, -1 - _q, 0.6 - _q])
-# gap: below the frontier by the same measure (negative beyond it); the trivial rules are added to the frontier
+# gap: below the frontier by the same measure, negative beyond it: (0.9, 0.9) lies 0.05 beyond the line from
+# (0.7, 1) to (1, 0.7), (0.5, 0.5) 0.35 below it, (1, 0) level with its end
 _F = np.array([[0.7, 1.0], [1.0, 0.7]])
-_lb, _gb = _an.baseline(_X[:, :1].T, _X[:, 1:].T, _T[None], _F)
-assert np.allclose(_lb[0], _ld) and np.allclose(_gb[0, [0, 3]], [-0.05, 0.0]) and (_lb + _gb >= -1e-12).all()
-print("natural baseline ok")
+_gb = _an.gap(_X[:, :1].T, _X[:, 1:].T, _F)
+assert np.allclose(_gb[0, [0, 1, 3]], [-0.05, 0.35, 0.0])
+assert np.isnan(_an.gap(_X[:, :1].T, _X[:, 1:].T, None)).all()
+print("gap to the frontier ok")
 # random juries (metrics.juries): the whole electorate is one draw and follows the normalized rule; a jury's
 # winner is judged on everyone; equivalent jury size (analyze.jury_size) interpolates on a log scale
 from metrics import juries as _jur, jury_text as _jt, parse_jury as _pj, worst_margins as _wm2
@@ -1879,7 +1878,7 @@ _back = _pj(_jt(_J))
 assert all(np.allclose(_back[k][0], _J[k][0], rtol=1e-5) and np.allclose(_back[k][1], _J[k][1], rtol=1e-5) for k in _J)
 _JP = {1: np.zeros((1, 1, 2)), 4: np.array([[[0.4, 0.4]]]), 16: np.array([[[0.8, 0.8]]])}
 _js = _an.jury_size(np.array([[0.2, 0.6, 0.9, -0.1]]), np.array([[0.2, 0.6, 0.9, -0.1]]), _JP)
-# (0.2, 0.2): lead 0.2 over size 1, -0.2 under size 4 -> halfway in log between 1 and 4 = 2; (0.6, 0.6) -> 8
+# (0.2, 0.2): 0.2 beyond size 1, -0.2 under size 4 -> halfway in log between 1 and 4 = 2; (0.6, 0.6) -> 8
 assert np.allclose(_js[0, :2], [2.0, 8.0]) and np.isinf(_js[0, 2]) and _js[0, 3] == 1
 print("random juries ok")
 # exact response (run.py --engine exact): with no change it reads the poll as the arithmetic does; for an

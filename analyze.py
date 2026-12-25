@@ -68,15 +68,9 @@ EXTRA = ["CE", "CE*", "NUCW", "NUCW*", "Span", "Span*", "Low", "Low*"]   # repor
 # the Condorcet winner elected where it also has the highest normalized total; Span: elected from the trade-off
 # span, metrics.span; Low: winner below the median candidate)
 # reference points the analysis derives from the candidates' values (besides metrics.REF_POINTS)
-DERIVED_POINTS = {"coin": "a coin between the best worst margin and the best normalized total",
-                  "nuw": "normalized utility winner",
+DERIVED_POINTS = {"nuw": "normalized utility winner",
                   "mwm": "best worst margin"}
-# the trivial rules of the baseline: random ballot, CW//random ballot, the mirror of CW//random ballot on the
-# utility side (the normalized utility winner weakened as much as CW//random ballot is against the best
-# worst margin, see trivial_points), random pair
-TRIVIAL = ["rb", "cwrb", "mirror", "pair"]
-MIRROR = "mirror of CW//random ballot"      # its name among the reference points
-BASE = ["Lead", "Lead*", "Gap", "Gap*"]   # beyond the lotteries of trivial rules; short of the normalized frontier
+GAP = ["Gap", "Gap*"]      # how far below the frontier of normalized ballots (honest, learned ballots)
 JURY = ["Jury", "Jury*"]   # equivalent jury size (honest, learned ballots): the smallest random jury reaching the method
 TYPES = ["compromise", "burial", "pushover", "exaggeration"]
 PARAMS = [k for k in RUN_PARAMS if k != "seed"]      # condition parameters, as run.py writes them
@@ -452,9 +446,8 @@ def arrays(rows):
     # nan where the CSV has no candidate utilities (runs from before the frontier columns)
     # the normalized utility Condorcet winner (the Condorcet winner where it also has the highest total of
     # normalized utilities, the total ballots can see): where there is one, how often the method elects it;
-    # and the reference point "a coin between the best worst margin and the best normalized total" (the one
-    # candidate where they agree), and the normalized utility winner itself (ties split evenly). All from the
-    # candidates' values (Un_cands: runs since 2026-10-20).
+    # and the reference points at the two ends of the trade-off: the normalized utility winner and the best
+    # worst margin (ties split evenly). All from the candidates' values (Un_cands: runs since 2026-10-20).
     hu = np.zeros(E)
     for a_ in ("U", "WM"):
         for k_ in DERIVED_POINTS:
@@ -466,8 +459,6 @@ def arrays(rows):
         mw = np.flatnonzero(W_ >= W_.max() - 1e-12)
         nw = np.flatnonzero(Un_ >= Un_.max() - 1e-9 * max(1.0, abs(Un_.max())))
         hu[i] = float(has[i] == 1 and len(nw) == 1 and int(np.argmax(W_)) == nw[0])
-        ele["U_coin"][i] = 0.5 * U_[mw].mean() + 0.5 * U_[nw].mean()
-        ele["WM_coin"][i] = 0.5 * W_[mw].mean() + 0.5 * W_[nw].mean()
         ele["U_nuw"][i], ele["WM_nuw"][i] = U_[nw].mean(), W_[nw].mean()      # ties split evenly
         ele["U_mwm"][i], ele["WM_mwm"][i] = U_[mw].mean(), W_[mw].mean()
     for sfx in ("_s", "_l"):
@@ -628,9 +619,6 @@ def references(cands, dens, ele):
         if not np.isnan(ele[f"U_{k}"]).any():
             out[name] = (float((ele[f"U_{k}"] - ele["U_rb"]).sum() / du),
                          float((ele[f"WM_{k}"] - ele["WM_rb"]).sum() / dw))
-    T = trivial_points(np.ones((1, len(cands))), ele, dens)[0]
-    if not np.isnan(T).any():
-        out[MIRROR] = tuple(float(x) for x in T[TRIVIAL.index("mirror")])
     return out
 
 
@@ -655,7 +643,7 @@ def _up_normals(P):
     return np.array(W)
 
 
-def lead(P, X):
+def beyond(P, X):
     """How far points X (M x 2, or B x M x 2) lie beyond the lotteries of points P (K x 2, or B x K x 2),
     in points on both axes at once: the least, over every lottery q of P, of the larger of X - q on the
     two axes. Positive: against every lottery the point is ahead by at least that much on one axis;
@@ -674,35 +662,14 @@ def lead(P, X):
     return out[0] if one else out
 
 
-def trivial_points(W, ele, dens):
-    """The trivial rules of TRIVIAL as (VSE, WME) fractions for weight rows W (B x E): B x K x 2.
-    The mirror: CW//random ballot reaches a share f_w of the WME and f_v of the VSE of the best worst
-    margin (the end of the trade-off on the WME side); the mirror takes the normalized utility winner (the
-    end on the VSE side) to f_w of its VSE and f_v of its WME, so both ends are weakened alike.
-    nan where the candidates' values are missing."""
-    d, dw = W @ dens[0], W @ dens[1]
-    P = {k: np.stack([(W @ (ele[f"U_{k}"] - ele["U_rb"])) / d, (W @ (ele[f"WM_{k}"] - ele["WM_rb"])) / dw], axis=1)
-         for k in ("cwrb", "pair", "nuw", "mwm")}
-    with np.errstate(divide="ignore", invalid="ignore"):
-        fv, fw = P["cwrb"][:, 0] / P["mwm"][:, 0], P["cwrb"][:, 1] / P["mwm"][:, 1]
-    mirror = np.stack([P["nuw"][:, 0] * fw, P["nuw"][:, 1] * fv], axis=1)
-    pts = {"rb": np.zeros((len(W), 2)), "cwrb": P["cwrb"], "mirror": mirror, "pair": P["pair"]}
-    return np.stack([pts[k] for k in TRIVIAL], axis=1)
-
-
-def baseline(V, Wm, T, F):
-    """The natural baseline of methods at (V, Wm) (B x M fractions): their lead over the lotteries of the
-    trivial rules T (B x K x 2) and their gap to the frontier F of normalized ballots (K' x 2; with T
-    added, all of them rules that read ballots), both in the sense of lead(): (lead, gap), gap = -lead
-    over the frontier, positive below it. Gap nan without a frontier, both nan without the trivial rules."""
-    X = np.stack([V, Wm], axis=2)                           # B x M x 2
-    if np.isnan(T).any():
-        return np.full(V.shape, np.nan), np.full(V.shape, np.nan)
-    ld = lead(T, X)
+def gap(V, Wm, F):
+    """How far methods at (V, Wm) (B x M fractions) stay below the frontier F of normalized ballots (K x 2),
+    in points on both axes at once (beyond(), with the sign turned): positive below it, negative beyond.
+    The random ballot, the zero of both axes, counts as reachable too. nan without a frontier."""
     if F is None:
-        return ld, np.full(V.shape, np.nan)
-    FF = np.concatenate([np.broadcast_to(F, (len(T),) + F.shape), T], axis=1)
-    return ld, -lead(FF, X)
+        return np.full(V.shape, np.nan)
+    reachable = np.concatenate([F, np.zeros((1, 2))])
+    return np.stack([-beyond(reachable, x) for x in np.stack([V, Wm], axis=2)])
 
 
 def jury_points(W, ele, dens):
@@ -726,13 +693,13 @@ def jury_points(W, ele, dens):
 
 def jury_size(V, Wm, JP):
     """Equivalent jury size of methods at (V, Wm) (B x M fractions): the smallest random jury whose
-    lotteries (and anything worse on both axes) reach the method, i.e. lead() <= 0 against them; between the
-    sizes run, interpolated on a log scale in the lead. inf: beyond the largest jury; nan without juries."""
+    lotteries (and anything worse on both axes) reach the method, i.e. beyond() <= 0; between the sizes
+    run, interpolated on a log scale in that distance. inf: beyond the largest jury; nan without juries."""
     if JP is None:
         return np.full(V.shape, np.nan)
     X = np.stack([V, Wm], axis=2)
     ks = sorted(JP)
-    L = np.stack([lead(np.concatenate([JP[k], np.zeros((len(X), 1, 2))], axis=1), X) for k in ks])   # K x B x M
+    L = np.stack([beyond(np.concatenate([JP[k], np.zeros((len(X), 1, 2))], axis=1), X) for k in ks])   # K x B x M
     lk = np.log(np.array(ks, float))
     out = np.full(V.shape, np.inf)
     done = np.zeros(V.shape, bool)
@@ -819,20 +786,6 @@ def frontier_text(F, R=None, refs=None, N=None, NR=None, max_score=None):
             f"VSE {F[k, 0] * 100:.1f} / WME {F[k, 1] * 100:.1f}." + n_text + rc_text)
 
 
-def baseline_text(r):
-    """The trivial rules of the condition and the methods no better than a lottery of them."""
-    T = r.get("trivial")
-    if T is None:
-        return []
-    names = {"rb": "random ballot", "cwrb": "CW//random ballot", "mirror": "its mirror on the utility side", "pair": "random pair"}
-    order = np.argsort(-r["VSE*"], kind="stable")
-    out = [f"with {how} ballots " + (", ".join(r["methods"][j] for j in order if r[x][j] <= 0) or "none")
-           for x, how in (("Lead*", "learned"), ("Lead", "honest"))]
-    return ["**Natural baseline:** trivial rules (VSE / WME) " + "; ".join(
-        f"{names[k]} {p[0] * 100:.1f} / {p[1] * 100:.1f}" for k, p in zip(TRIVIAL, T))
-        + ". No better than a lottery of them (Lead ≤ 0): " + "; ".join(out) + ".", ""]
-
-
 def electorate_text(e):
     return (f"Electorates: Condorcet winner in {e['cw']:.1%}; it also has the highest total utility in "
             f"{e['cw_util']:.1%} of those; electing it loses {e['cw_loss']:.1%} of VSE; "
@@ -849,9 +802,8 @@ def analyse_condition(rows, boot, seed=0):
     bs = axis_values(W, A, dens, has)
     NF = normalized_frontier(cands, dens, ele)
     for Wr, vals in ((np.ones((1, E)), point), (np.stack([np.arange(E) % 2 == 0, np.arange(E) % 2 == 1]).astype(float), halves), (W, bs)):
-        T = trivial_points(Wr, ele, dens)
-        vals["Lead"], vals["Gap"] = baseline(vals["VSE"], vals["WME"], T, NF)      # the frontier is the full
-        vals["Lead*"], vals["Gap*"] = baseline(vals["VSE*"], vals["WME*"], T, NF)  # sample's in every resample
+        # the frontier is the full sample's in every resample
+        vals["Gap"], vals["Gap*"] = gap(vals["VSE"], vals["WME"], NF), gap(vals["VSE*"], vals["WME*"], NF)
         JP = jury_points(Wr, ele, dens)
         vals["Jury"], vals["Jury*"] = jury_size(vals["VSE"], vals["WME"], JP), jury_size(vals["VSE*"], vals["WME*"], JP)
     P_b = np.stack([bs[a] for a in FRONT], axis=2)           # B x M x 3
@@ -865,7 +817,6 @@ def analyse_condition(rows, boot, seed=0):
            "nfrontier": NF,
            "juries": jury_curves(jury_points(np.ones((1, E)), ele, dens)),
            "jury_max": (lambda J: max(J) if J else None)(jury_points(np.ones((1, E)), ele, dens)),
-           "trivial": None if np.isnan(trivial_points(np.ones((1, E)), ele, dens)).any() else trivial_points(np.ones((1, E)), ele, dens)[0],
            "rfrontier": normalized_frontier(cands, dens, ele, which=3),
            "references": references(cands, dens, ele),
            "electorate": electorate_summary(dens, has, ele),
@@ -879,7 +830,7 @@ def analyse_condition(rows, boot, seed=0):
            "ties": ties_summary(A),
            # Pareto front on point estimates; undefined sincerity (TRASH, Inverse-*) counts as worst
            "pareto": set(pareto(np.nan_to_num(np.stack([point[a][0] for a in FRONT], axis=1), nan=-np.inf), tol))}
-    for a in AXES + EXTRA + BASE + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
+    for a in AXES + EXTRA + GAP + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
         res[a] = point[a][0]
         with np.errstate(all="ignore"), warnings.catch_warnings():     # all-nan columns (e.g. CE without a
             warnings.simplefilter("ignore", RuntimeWarning)               # Condorcet winner) give nan, no warning
@@ -992,8 +943,8 @@ def label(key, varying, first):
     return ", ".join(f"{names.get(k, k)} {p[k]}" for k in diff) or "base"
 
 
-POINT_KEYS = {"rb": "random ballot", "rc": "random candidate", "ml": "maximal lottery", **DERIVED_POINTS, **REF_POINTS,
-              "mirror": MIRROR}   # --points
+POINT_KEYS = {"rb": "random ballot", "rc": "random candidate", "ml": "maximal lottery", **DERIVED_POINTS,
+              **REF_POINTS}   # --points
 PARAM_NAMES = {"engine": "engine", "inertia": "inertia", "inertia_shape": "inertia shape", "shares": "shares guessed",
                "evidence": "evidence per round", "memory": "memory", "draws": "belief draws", "reversal": "reversal cost", "honesty": "honesty cost", "campaign": "campaigns", "coordination": "coordination share", "risk": "risk by satisfaction",
                "risk_tolerance": "risk tolerance", "cands": "candidates", "strategic": "strategic share", "max_score": "max score",
@@ -1121,7 +1072,7 @@ def nanmean0(X):
         warnings.simplefilter("ignore", RuntimeWarning)
         return np.nanmean(X, axis=0)
 
-MD_STARRED = re.compile(r"(?<![\\\w])(VSE|WME|Lead|Gap|Jury|CE|NUCW|Span|Low|Inverse-)\*(?!\*)")
+MD_STARRED = re.compile(r"(?<![\\\w])(VSE|WME|Gap|Jury|CE|NUCW|Span|Low|Inverse-)\*(?!\*)")
 
 
 def md_stars(text):
@@ -1147,15 +1098,13 @@ def main():
     ap.add_argument("--format", nargs="+", default=["png"], choices=["png", "svg", "pdf"],
                     help="file format(s) of the plots; the report links the first (svg and pdf: vector, sharp at any zoom)")
     ap.add_argument("--dpi", type=int, default=150, help="resolution of png plots (default 150)")
-    ap.add_argument("--overlay", nargs="*", default=["frontier", "normalized", "rounded", "points", "trivial", "juries"],
-                    choices=["frontier", "guides", "normalized", "rounded", "points", "trivial", "juries"],
+    ap.add_argument("--overlay", nargs="*", default=["frontier", "normalized", "rounded", "points", "juries"],
+                    choices=["frontier", "guides", "normalized", "rounded", "points", "juries"],
                     help="what the VSE/WME plots draw besides the methods: the reachable frontier and region, the "
                          "guide lines (1, 2, 4, 8 points below the frontier; not drawn by default), the normalized-ballots line, the line of rounded ballots, reference points, "
-                         "the edge of the trivial rules (natural baseline), the lines of random juries "
-                         "(default: all; --overlay with "
-                         "no names: none)")
-    ap.add_argument("--points", nargs="+", default=["rb", "rc", "coin", "nuw", "mwm", "mirror", "cwrb", "pair", "median", "mean"], choices=list(POINT_KEYS),
-                    help="which reference points to draw (default all but ml and cwuw, which lie next to cwrb; "
+                         "the lines of random juries (default: all but the guide lines; --overlay with no names: none)")
+    ap.add_argument("--points", nargs="+", default=["rb", "rc", "nuw", "mwm", "median", "mean"], choices=list(POINT_KEYS),
+                    help="which reference points to draw (default all but ml, which lies next to mwm; "
                          "all values are in the report): " + ", ".join(f"{k} = {v}" for k, v in POINT_KEYS.items()))
     ap.add_argument("--compare", nargs="*", default=[], help='pairs "A:B" for paired differences')
     ap.add_argument("--hide", nargs="*", default=["references", "inverse"],
@@ -1238,7 +1187,7 @@ def main():
     with open(os.path.join(a.out, "summary.csv"), "w", newline="") as f:
         w = csv.writer(f)
         cols = []
-        for x in AXES + EXTRA + BASE + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
+        for x in AXES + EXTRA + GAP + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
             cols += [x, x + "_lo", x + "_hi"]
         tie_cols = [c + s for c in ("split", "zero_any", "zero_pairs") for s in ("_honest", "")]   # blank before 2026-10-26
         w.writerow(PARAMS + ["condition", "elections", "method", "group"] + cols + ["pareto_front", "dominated_by"] + tie_cols)
@@ -1348,22 +1297,16 @@ def main():
           "the share of elections whose winner (the expected total utility of the winner lottery) lies below the "
           "median candidate's total utility, with honest and with learned ballots: how often a method elects a "
           "poor candidate, which the averages of VSE hide. Not used for dominance.",
-          "- **Lead** and **Gap** (with honest ballots; **Lead\\*** and **Gap\\*** with learned ones), a natural "
-          "baseline: the trivial rules are the random ballot; the Condorcet winner, else random ballot; its mirror on the "
-          "utility side (the normalized utility winner, weakened as much as CW//random ballot is against the best worst "
-          "margin); a random pair decided by majority. **Lead**: "
-          "against every lottery of them, the method is ahead by at least this many points on VSE or on WME; negative: "
-          "some lottery of them is better by that much on both, so the method is no better than a coin among trivial "
-          "rules. **Gap**: how far the method stays below the frontier of normalized ballots (the dotted line in the "
-          "plots) in the same sense, by that many points on both axes; negative beyond it (the frontier is not a strict "
-          "bound). No weights between VSE and WME are involved. The intervals leave out the noise "
+          "- **Gap** (with honest ballots; **Gap\\*** with learned ones): how far the method stays below the frontier "
+          "of normalized ballots (the dotted line in the plots). It could gain this many points on VSE and on WME at "
+          "once before it reached the line; negative beyond it (the frontier is not a strict bound). No weights between VSE and WME are involved. The intervals leave out the noise "
           "of the frontier, which is the full sample's. Not used for dominance.",
           "- **Jury** and **Jury\\*** (equivalent jury size, honest and learned ballots; runs since 2026-11-05): a "
           "random jury of k voters decides with its honest normalized ballots, ideally for each trade-off between "
           "the normalized total and the worst margin among the jurors, and is judged on the whole electorate. A "
           "jury of one is the random ballot; the larger the jury, the closer it comes to the frontier of normalized "
-          "ballots. The equivalent jury size is the smallest jury whose lotteries reach the method (Lead against "
-          "them at most 0), interpolated on a log scale between the sizes run; > the largest size where no jury "
+          "ballots. The equivalent jury size is the smallest jury some lottery of whose trade-offs is at least as "
+          "good as the method on both axes, interpolated on a log scale between the sizes run; > the largest size where no jury "
           "run reaches it. How many voters' honest judgment a method turns into its result. Not used for dominance."]
     if a.errorbars:
         L += ["- **Error bars** in the arrow plots are 95% intervals relative to the average of the methods shown: "
@@ -1467,17 +1410,17 @@ def main():
               "these axes and clearly worse on none): "
               + ", ".join(r["methods"][j] for j in np.argsort(-r["VSE*"], kind="stable") if not r["dominated_by"][j])
               + ".", "",
-              ] + baseline_text(r) + [
-              "| Method | Group | VSE* | WME* | Lead* | Gap* | Jury* | Sincerity | Fidelity | VSE | WME | Lead | Gap | Jury | CE | CE* | NUCW | NUCW* "
+              ] + [
+              "| Method | Group | VSE* | WME* | Gap* | Jury* | Sincerity | Fidelity | VSE | WME | Gap | Jury | CE | CE* | NUCW | NUCW* "
               "| Span | Span* | Low | Low* | Compromise | Burial | Push-over | Exaggeration | Dominated by |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+              "|" + "---|" * 25]
         for j in np.argsort(-r["VSE*"], kind="stable"):
             L.append(f"| {r['methods'][j]} | {group_of(r['methods'][j])} | "
-                     + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE*", "WME*", "Lead*", "Gap*"])
+                     + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE*", "WME*", "Gap*"])
                      + " | " + fmt_jury(r, "Jury*", j) + " | " + fmt(r["sincerity"][j], r["sincerity_lo"][j], r["sincerity_hi"][j])
                      + " | " + " | ".join("—" if np.isnan(r[x][j]) else f"{r[x][j] * 100:.1f}"
                                           for x in ["fidelity"])
-                     + " | " + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE", "WME", "Lead", "Gap"])
+                     + " | " + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE", "WME", "Gap"])
                      + " | " + fmt_jury(r, "Jury", j)
                      + " | " + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in EXTRA)
                      + " | " + " | ".join("—" if np.isnan(r[t][j]) else f"{r[t][j] * 100:.1f}%" for t in TYPES)
@@ -1598,14 +1541,14 @@ def main():
                   f"![trade-off](tradeoff-{r['tag']}.{plots.ext()})", ""]
         if a.compare:
             L += ["Paired differences (first minus second), percentage points:", "",
-                  "| Pair | " + " | ".join(AXES + BASE + EXTRA + ["sincerity"]) + " |", "|---|" + "---|" * len(AXES + BASE + EXTRA + ["sincerity"])]
+                  "| Pair | " + " | ".join(AXES + GAP + EXTRA + ["sincerity"]) + " |", "|---|" + "---|" * len(AXES + GAP + EXTRA + ["sincerity"])]
             for pair in a.compare:
                 m1, m2 = pair.split(":")
                 if m1 not in r["methods"] or m2 not in r["methods"]:
                     continue
                 i, j = r["methods"].index(m1), r["methods"].index(m2)
                 cells = []
-                for x in AXES + BASE + EXTRA + ["sincerity"]:
+                for x in AXES + GAP + EXTRA + ["sincerity"]:
                     d = (r["boot"][x][:, i] - r["boot"][x][:, j]) * 100
                     pt = (r[x][i] - r[x][j]) * 100
                     lo, hi = np.percentile(d, [2.5, 97.5])

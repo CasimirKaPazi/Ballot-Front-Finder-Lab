@@ -116,8 +116,8 @@ output/lazy/                     sweep.py --lazy 0 0.5 1 --seeds 1 2 --out lazy
 | `--boot` | 1000 | bootstrap replicates |
 | `--format` | png | file format(s) of the plots, one or more of png, svg, pdf (`--format png svg` writes both); the report links the first. svg and pdf are vector graphics, sharp at any zoom |
 | `--dpi` | 150 | resolution of png plots |
-| `--overlay` | frontier normalized rounded points trivial juries | what the VSE/WME plots draw besides the methods (`guides`: 1, 2, 4, 8 points below the frontier, not by default; `trivial`: the edge of the trivial rules, the natural baseline; `juries`: the lines of random juries); no names: only the methods ([analysis.md](analysis.md), Reachable region) |
-| `--points` | rb rc coin nuw mwm mirror cwrb pair median mean | which reference points to draw, of rb, rc, ml, coin (a coin between the best worst margin and the best normalized total), nuw (normalized utility winner), mwm (best worst margin), mirror (the trivial rule mirroring CW//random ballot), cwrb, cwuw, pair, median, mean; ml and cwuw are left out by default since they lie next to cwrb (the report gives all values) |
+| `--overlay` | frontier normalized rounded points juries | what the VSE/WME plots draw besides the methods (`guides`: 1, 2, 4, 8 points below the frontier, not by default; `juries`: the lines of random juries); no names: only the methods ([analysis.md](analysis.md), Reachable region) |
+| `--points` | rb rc nuw mwm median mean | which reference points to draw, of rb, rc, ml, nuw (normalized utility winner), mwm (best worst margin), median, mean; ml is left out by default since it lies next to mwm (the report gives all values) |
 | `--compare` | none | pairs `"A:B"` for paired differences |
 | `--hide` | `references` | methods or groups left out of the scatter and chain plots; `--hide` alone shows all |
 | `--show` | all | only these methods or groups in the scatter and sweep plots, e.g. `--show condorcet STAR`; `--hide` still leaves out its methods (by default the references and inverse groups, which sets such as `max-score` contain) unless `--show` names them |
@@ -159,7 +159,7 @@ Column names are the option names with underscores, except for the options of th
 | bcw, p_bcw | 2026-10-12 | blank |
 | split, zero_margins | 2026-10-26 | blank (ties not recorded) |
 | U_ml, WM_ml | 2026-10-26 | blank (no maximal lottery reference point) |
-| U_/WM_ cwrb, cwuw, pair, median, mean; Ur_cands | 2026-10-27 | blank (no further reference points, no line of rounded ballots) |
+| U_/WM_ median, mean; Ur_cands | 2026-10-27 | blank (no further reference points, no line of rounded ballots) |
 | p_span | 2026-11-04 | blank (Span and Span\* shown as —) |
 | cands_vote, honesty | 2026-11-03, 2026-11-04 | read as 0 (candidates apart from the voters) and "none" (the earlier rule of individual voters) |
 | inertia, inertia_shape, shares, evidence, memory; changed | version 3.0.0 | blank (the inertia engine did not exist; the share of voters changing their ballot per round was not recorded) |

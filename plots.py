@@ -89,17 +89,11 @@ DPI = 150           # resolution of raster formats (--dpi)
 # what the VSE/WME plots draw besides the methods (analyze.py --overlay): "frontier" (the reachable region
 # and the 100 lines), "guides" (−1 … −8 lines), "normalized" (the normalized-ballots line), "points"
 # (reference points; POINTS: which, None = all)
-OVERLAY = {"frontier", "guides", "normalized", "rounded", "points", "trivial", "juries"}
-# the trivial rules of the natural baseline (analyze.TRIVIAL), by their reference-point names
-TRIVIAL_NAMES = ["random ballot", "Condorcet winner, else random ballot", "mirror of CW//random ballot",
-                 "random pair, majority"]
+OVERLAY = {"frontier", "guides", "normalized", "rounded", "points", "juries"}
 POINTS = None
-SHORT = {"maximal lottery": "max. lottery", "Condorcet winner, else random ballot": "CW//random ballot",
-         "a coin between the best worst margin and the best normalized total": "coin CW/NUW",
-         "Condorcet winner, else utility winner": "CW//utility winner", "random pair, majority": "random pair",
+SHORT = {"maximal lottery": "max. lottery",
          "nearest the median voter": "median voter", "nearest the mean voter": "mean voter",
-         "normalized utility winner": "NUW", "best worst margin": "best WM",
-         "mirror of CW//random ballot": "mirror"}   # labels in the plots
+         "normalized utility winner": "NUW", "best worst margin": "best WM"}   # labels in the plots
 NAME_MAX = 32       # method names longer than this (compositions) are cut in the plots; the reports keep them whole
 
 
@@ -224,26 +218,6 @@ def _juries(ax, J):
         ax.text(P[-1, 0], P[-1, 1], f" {k}", fontsize=5.5, color=MUTED, ha="left", va="center", zorder=1.1, clip_on=True)
 
 
-def _trivial(ax, refs):
-    """The edge of what lotteries of the trivial rules reach: a thin line between its corners (the trivial
-    rules on it), labelled at the corner nearest the 100 / 100 corner (the natural baseline, analyze.lead).
-    A method below and left of it is no better than a coin among trivial rules."""
-    if not refs or any(n not in refs for n in TRIVIAL_NAMES):
-        return
-    P = np.unique(np.round(np.array([refs[n] for n in TRIVIAL_NAMES]) * 100, 9), axis=0)
-    keep = [p for p in P if not ((P[:, 0] >= p[0]) & (P[:, 1] >= p[1]) & ((P[:, 0] > p[0]) | (P[:, 1] > p[1]))).any()]
-    chain = []
-    for p in keep:
-        while len(chain) >= 2 and ((chain[-1] - chain[-2])[0] * (p - chain[-2])[1]
-                                   - (chain[-1] - chain[-2])[1] * (p - chain[-2])[0]) >= -1e-12:
-            chain.pop()
-        chain.append(p)
-    C = np.array(chain)
-    ax.plot(C[:, 0], C[:, 1], color=MUTED, lw=0.6, zorder=0.5)       # the corners only, not the walls beyond
-    k = int(np.argmax(C.sum(axis=1)))
-    ax.text(C[k, 0], C[k, 1], "trivial rules ", fontsize=6, color=MUTED, ha="right", va="top", zorder=1.1, clip_on=True)
-
-
 def _frontier(ax, F, R=None, refs=None, N=None, NR=None, J=None):
     """Draw the reachable frontier (points (VSE, WME) as fractions, best WME first) and grey out the
     region beyond it, which no rule can reach in these elections. With R (the whole reachable region,
@@ -260,12 +234,9 @@ def _frontier(ax, F, R=None, refs=None, N=None, NR=None, J=None):
         N = None
     if "rounded" not in OVERLAY:
         NR = None
-    if "trivial" in OVERLAY or "juries" in OVERLAY:
+    if "juries" in OVERLAY:
         x0_, x1_, y0_, y1_ = *ax.get_xlim(), *ax.get_ylim()
-        if "trivial" in OVERLAY:
-            _trivial(ax, refs)
-        if "juries" in OVERLAY:
-            _juries(ax, J)
+        _juries(ax, J)
         ax.set_xlim(x0_, x1_)
         ax.set_ylim(y0_, y1_)
     if "frontier" not in OVERLAY:
