@@ -26,15 +26,15 @@ examples.png and a colour in summary.png) and writes into output/<out>/ (or the 
     summary.txt    the same as numbers, plus how often a Condorcet winner exists and is the
                    utility winner, and the number of dimensions the model drew
     space.png      with --space: the space of outcomes the electorates offer, on the axes of the
-                   method plots (VSE and WME, 0 = random ballot, 100 = the best candidate), one row
+                   method plots (VSE and SLE, 0 = random ballot, 100 = the best candidate), one row
                    per model:
                    - where the candidates lie: every candidate of every election, a density map;
-                     each election weighted by its share of the denominators (as VSE and WME sum
+                     each election weighted by its share of the denominators (as VSE and SLE sum
                      over elections), so the weighted mean of the candidates a rule elects is about
-                     its VSE and WME
+                     its VSE and SLE
                    - where the trade-off comes from: the elections in which the candidate with the
-                     best worst margin is not the utility winner, each as the VSE lost by electing
-                     the first and the WME lost by electing the second, in units of an average
+                     best margin against the smooth lottery is not the utility winner, each as the VSE lost by electing
+                     the first and the SLE lost by electing the second, in units of an average
                      election's scale (so the mean over all elections is the loss of always
                      electing that candidate)
                    - how concentrated it is: the elections sorted by their part of the trade-off,
@@ -56,7 +56,7 @@ import plots   # noqa: F401  (the lab's plot style)
 import matplotlib.pyplot as plt
 
 from ballots import approves
-from metrics import worst_margins
+from metrics import lottery_margins
 from models import MODELS, draw_electorate
 from run import out_path, check_folder
 from scenario import Scenario
@@ -104,13 +104,13 @@ def stats(e):
 
 
 def space_stats(e):
-    """One election on the axes of the method plots: every candidate's total utility and worst margin
-    relative to the random ballot, the denominators of VSE and WME (best candidate minus random
-    ballot), and the utility winner and the candidate with the best worst margin. None if the random
+    """One election on the axes of the method plots: every candidate's total utility and margin against the smooth lottery
+    relative to the random ballot, the denominators of VSE and SLE (best candidate minus random
+    ballot), and the utility winner and the candidate with the best against the smooth lottery. None if the random
     ballot is already the best on either axis (nothing to normalise by)."""
     u = e.u
     n, C = u.shape
-    U, m = u.sum(axis=0), worst_margins(u)
+    U, m = u.sum(axis=0), lottery_margins(u)
     rb = np.bincount(u.argmax(axis=1), minlength=C) / n
     du, dw = U.max() - rb @ U, m.max() - rb @ m
     if du <= 1e-12 or dw <= 1e-12:
@@ -130,7 +130,7 @@ def space_summary(R):
     for r in R:
         w = 0.5 * (r["du"] / mdu + r["dw"] / mdw)
         X += list(100 * r["U"] / r["du"]); Y += list(100 * r["m"] / r["dw"]); Wt += [w] * len(r["U"])
-        # VSE lost electing the best-margin candidate, WME lost electing the utility winner (absolute, and
+        # VSE lost electing the best-margin candidate, SLE lost electing the utility winner (absolute, and
         # as % of the election's denominators)
         cv, cw = r["du"] - r["U"][r["mw"]], r["dw"] - r["m"][r["uw"]]
         cost.append((cv, cw, 100 * cv / r["du"], 100 * cw / r["dw"], w))
@@ -138,7 +138,7 @@ def space_summary(R):
     tot_du, tot_dw = sum(r["du"] for r in R), sum(r["dw"] for r in R)
     return {"x": np.array(X), "y": np.array(Y), "w": np.array(Wt), "cost": cost, "elections": len(R), "mdu": mdu, "mdw": mdw,
             "same": float(np.mean(cost[:, 0] <= 1e-12)),
-            "vse_at_best_wme": 100 * (1 - cost[:, 0].sum() / tot_du), "wme_at_best_vse": 100 * (1 - cost[:, 1].sum() / tot_dw)}
+            "vse_at_best_sle": 100 * (1 - cost[:, 0].sum() / tot_du), "wme_at_best_vse": 100 * (1 - cost[:, 1].sum() / tot_dw)}
 
 
 def concentration(c):
@@ -165,7 +165,7 @@ def draw_space(models, T, path):
         ax.plot([0], [0], "x", color=INK2)
         ax.annotate("random ballot", (0, 0), xytext=(4, -10), textcoords="offset points", fontsize=7, color=INK2)
         ax.axhline(100, color=MUTED, lw=0.6); ax.axvline(100, color=MUTED, lw=0.6)
-        ax.set_xlabel("VSE of the candidate (%)"); ax.set_ylabel("WME of the candidate (%)")
+        ax.set_xlabel("VSE of the candidate (%)"); ax.set_ylabel("SLE of the candidate (%)")
         ax.set_title(f"{name}: where the candidates lie ({t['elections']} elections)", fontsize=9)
         ax = row[1]
         c = t["cost"][t["cost"][:, 0] > 1e-12]
@@ -173,13 +173,13 @@ def draw_space(models, T, path):
         # (those without a trade-off count 0) is the loss of always electing that candidate
         ax.scatter(100 * c[:, 0] / t["mdu"], 100 * c[:, 1] / t["mdw"], s=10, alpha=0.45, color=MODEL_COLOURS[0],
                    edgecolor="none")
-        ax.set_xlabel("VSE lost electing the best worst margin\n(% of an average election's VSE scale)")
-        ax.set_ylabel("WME lost electing the utility winner\n(% of an average election's WME scale)")
+        ax.set_xlabel("VSE lost electing the best against the smooth lottery\n(% of an average election's VSE scale)")
+        ax.set_ylabel("SLE lost electing the utility winner\n(% of an average election's SLE scale)")
         ax.set_title(f"where the trade-off comes from: {100 * (1 - t['same']):.0f}% of elections "
                      f"(the rest: one candidate best on both)", fontsize=9)
         ax = row[2]
-        for k, lab, col in ((0, "VSE lost by the best worst margin", MODEL_COLOURS[0]),
-                            (1, "WME lost by the utility winner", MODEL_COLOURS[1])):
+        for k, lab, col in ((0, "VSE lost by the best against the smooth lottery", MODEL_COLOURS[0]),
+                            (1, "SLE lost by the utility winner", MODEL_COLOURS[1])):
             f, cum = concentration(t["cost"][:, k])
             ax.plot(100 * f, 100 * cum, color=col, label=f"{lab}: half in {100 * carry_half(t['cost'][:, k]):.1f}% of elections")
         ax.plot([0, 100], [0, 100], color=MUTED, lw=0.6, ls="--")
@@ -196,9 +196,9 @@ def space_text(models, T):
     for name in models:
         t = T[name]
         L.append(f"  {name}: {t['elections']} elections; one candidate best on both in {100 * t['same']:.1f}%; "
-                 f"electing the best worst margin always gives VSE {t['vse_at_best_wme']:.1f}, the utility winner "
-                 f"always WME {t['wme_at_best_vse']:.1f}; half of that VSE loss comes from "
-                 f"{100 * carry_half(t['cost'][:, 0]):.1f}% of the elections, half of that WME loss from "
+                 f"electing the best against the smooth lottery always gives VSE {t['vse_at_best_sle']:.1f}, the utility winner "
+                 f"always SLE {t['wme_at_best_vse']:.1f}; half of that VSE loss comes from "
+                 f"{100 * carry_half(t['cost'][:, 0]):.1f}% of the elections, half of that SLE loss from "
                  f"{100 * carry_half(t['cost'][:, 1]):.1f}%")
     return "\n".join(L)
 

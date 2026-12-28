@@ -38,8 +38,8 @@ is gone). See Race.
 
 Evaluation (run.py): the result on the final field is judged on the ORIGINAL field. A clone's
 chance of winning counts as its original's; withdrawn candidates stay in the comparison. So
-VSE, WME, the random ballot and the best candidate are the same as without nomination: the
-change in VSE and WME is the effect of nomination on the outcome.
+VSE, SLE, the random ballot and the best candidate are the same as without nomination: the
+change in VSE and SLE is the effect of nomination on the outcome.
 """
 import numpy as np
 import methods as M

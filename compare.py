@@ -23,7 +23,7 @@ every condition, named by what differs from the defaults of run.py.
 Per condition, the comparisons are those of analyze.py, with the same bootstrap draws (they depend only
 on the condition's elections and --seed, analyze.bootstrap_weights): paired bootstrap intervals over the
 elections of the condition; "clearly better" when the interval excludes 0 (and, for sincerity, the difference
-is at least 1 point, metrics.FRONT_TOLERANCE); dominance on VSE*, WME* and sincerity.
+is at least 1 point, metrics.FRONT_TOLERANCE); dominance on VSE*, SLE* and sincerity.
 
 Memory. Each file is read once, and only the columns the comparison needs are kept (as compact
 numbers, see VALUES), so several gigabytes of results fit in memory. Progress goes to the terminal.
@@ -47,7 +47,7 @@ Outputs (default: RUNS_FOLDER/comparison/):
                      A); arrows implied by a chain are left out (matplotlib needed)
     beatpath.csv     every such pair, with its shares and whether the plot shows its arrow
     trace-*.png      with --trace: each named method (or group, one plot for its methods; with
-                     --trace-together all of them in one plot) across the conditions, every condition a point in the VSE* / WME* plane and the convex hull of
+                     --trace-together all of them in one plot) across the conditions, every condition a point in the VSE* / SLE* plane and the convex hull of
                      a method's points shaded: the area it spans, with the conditions at its corners
     method-map.png   the map of the methods: how often two methods elect different winners, honest and
                      learned, laid out in two dimensions (method-map.csv: the coordinates)
@@ -71,8 +71,8 @@ from methods import select, GROUPS, group_of, current_name, sincerity_defined
 from run import write_command, default_params, VERSION
 from strategy import engine_params, ENGINE_PARAMS
 
-AXES_SHOWN = ["VSE*", "WME*", "sincerity"]
-NEAR = (1.0, 2.0)          # points: "near the front" if no method is better by this much on both VSE* and WME*
+AXES_SHOWN = ["VSE*", "SLE*", "sincerity"]
+NEAR = (1.0, 2.0)          # points: "near the front" if no method is better by this much on both VSE* and SLE*
 
 
 OUTPUT_FILES = {"report.md", "methods.csv", "pairs.csv", "conditions.csv", "beatpath.csv", "beatpath.png", "beatpath.svg", "beatpath.pdf",
@@ -180,7 +180,7 @@ def say(*parts):
 
 # Only these columns are kept from the results files (as compact numbers), so that runs of several
 # gigabytes fit in memory: per row about 70 bytes instead of a dictionary of every column.
-VALUES = ["U_method", "U_rb", "U_best", "WM", "WM_rb", "WM_best", "sincerity"]
+VALUES = ["U_method", "U_rb", "U_best", "SL", "SL_rb", "SL_best", "sincerity"]
 
 
 class Part:
@@ -228,6 +228,10 @@ def scan(path, keep, versions, notes, prints):
         col = {c: i for i, c in enumerate(head)}
         missing = [k for k in PARAMS + ["seed", "election", "method", "ballots"] + VALUES
                    if k not in col and k not in ADDED_COLUMNS]
+        if "SL" in missing:
+            raise SystemExit(f"{path} was made before 2026-12-25, when the majority axis became SLE (smooth lottery "
+                             "efficiency): rerun it, or compare it with the lab as it was then (docs/running.md, "
+                             "Older files)")
         if missing:
             raise SystemExit(f"{path} lacks {', '.join(missing)}; regenerate it with the current run.py or sweep.py")
         fill = {k: ADDED_COLUMNS[k][0] or "" for k in PARAMS if k not in col}
@@ -309,8 +313,8 @@ def analyse_unit(parts, boot, seed=0):
     mi = {m: j for j, m in enumerate(methods)}
     codes = np.array(sorted(frozenset().union(*(p.elections for p in parts))), dtype=np.int64)
     E, M = len(codes), len(methods)
-    A = {k: np.full((E, M), np.nan) for k in ("num_s", "wm_s", "num_l", "wm_l", "sin")}
-    den, dwm = np.full(E, np.nan), np.full(E, np.nan)
+    A = {k: np.full((E, M), np.nan) for k in ("num_s", "sl_s", "num_l", "sl_l", "sin")}
+    den, dsl = np.full(E, np.nan), np.full(E, np.nan)
     for p in parts:
         e = np.searchsorted(codes, p.code)
         m = np.array([mi[x] for x in p.names])[p.method]
@@ -320,12 +324,12 @@ def analyse_unit(parts, boot, seed=0):
         if np.any(np.abs(den[e][known] - d_u[known]) > 1e-6 * np.maximum(1, np.abs(d_u[known]))):
             raise SystemExit(f"{p.file}: elections differ from another file with the same parameters; the files "
                              "come from incompatible simulator versions and cannot be combined")
-        den[e], dwm[e] = d_u, d_w
+        den[e], dsl[e] = d_u, d_w
         s, l = ~p.learned, p.learned
         A["num_s"][e[s], m[s]] = V[s, 0] - V[s, 1]
-        A["wm_s"][e[s], m[s]] = V[s, 3] - V[s, 4]
+        A["sl_s"][e[s], m[s]] = V[s, 3] - V[s, 4]
         A["num_l"][e[l], m[l]] = V[l, 0] - V[l, 1]
-        A["wm_l"][e[l], m[l]] = V[l, 3] - V[l, 4]
+        A["sl_l"][e[l], m[l]] = V[l, 3] - V[l, 4]
         A["sin"][e[l], m[l]] = V[l, 6]
     for j, x in enumerate(methods):
         if not sincerity_defined(x):
@@ -333,15 +337,15 @@ def analyse_unit(parts, boot, seed=0):
     ok = ~np.isnan(A["num_s"]).any(axis=1) & ~np.isnan(A["num_l"]).any(axis=1)
     cover = None if ok.all() else f"{int(ok.sum())} of {E} elections used, the ones all methods have"
     A = {k: v[ok] for k, v in A.items()}
-    den, dwm, E = den[ok], dwm[ok], int(ok.sum())
+    den, dsl, E = den[ok], dsl[ok], int(ok.sum())
     if E == 0:
         return None
 
     def axes(W):
-        d, dw = W @ den, W @ dwm
+        d, dw = W @ den, W @ dsl
         sw = W.sum(axis=1)[:, None]
-        return {"VSE": (W @ A["num_s"]) / d[:, None], "WME": (W @ A["wm_s"]) / dw[:, None],
-                "VSE*": (W @ A["num_l"]) / d[:, None], "WME*": (W @ A["wm_l"]) / dw[:, None],
+        return {"VSE": (W @ A["num_s"]) / d[:, None], "SLE": (W @ A["sl_s"]) / dw[:, None],
+                "VSE*": (W @ A["num_l"]) / d[:, None], "SLE*": (W @ A["sl_l"]) / dw[:, None],
                 "sincerity": (W @ np.nan_to_num(A["sin"])) / sw + np.where(np.isnan(A["sin"]).all(axis=0), np.nan, 0)}
     point = axes(np.ones((1, E)))
     ids = [(int(c // 10_000_000), int(c % 10_000_000)) for c in codes[ok]]
@@ -352,9 +356,9 @@ def analyse_unit(parts, boot, seed=0):
     dom, better = dominance(P_b, tol)
     pts = np.nan_to_num(np.stack([point[a][0] for a in FRONT], axis=1), nan=-np.inf)
     par = set(pareto(pts, tol))
-    vals = {a: point[a][0] for a in AXES_SHOWN + ["VSE", "WME"]}
-    # near the front: no method better by d points on both VSE* and WME* at once (point estimates)
-    v, w = vals["VSE*"] * 100, vals["WME*"] * 100
+    vals = {a: point[a][0] for a in AXES_SHOWN + ["VSE", "SLE"]}
+    # near the front: no method better by d points on both VSE* and SLE* at once (point estimates)
+    v, w = vals["VSE*"] * 100, vals["SLE*"] * 100
     near = {d: np.array([not np.any((v >= v[i] + d) & (w >= w[i] + d)) for i in range(M)]) for d in NEAR}
     seeds = sorted({int(c // 10_000_000) for c in codes})
     # for the method map: per pair of (method, honest or learned), the share of elections in which their
@@ -468,7 +472,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--trace", nargs="+", default=[],
                     help="methods or groups to trace across the conditions: one plot per method, or per group "
-                         "with its methods together; every condition a point (VSE*, WME*), the convex hull "
+                         "with its methods together; every condition a point (VSE*, SLE*), the convex hull "
                          "shaded, the defaults ringed (trace-*.png and a table in the report)")
     ap.add_argument("--trace-together", action="store_true",
                     help="draw all methods of --trace (groups expanded) in one plot, trace-together.png, "
@@ -632,7 +636,7 @@ def main():
     meth = OrderedDict()
     for m in sorted(keep):
         rec = {"n": 0.0, "units": 0, "und": 0.0, "par": 0.0, "near": {d: 0.0 for d in NEAR},
-               "sum": {x: 0.0 for x in AXES_SHOWN + ["VSE", "WME"]}, "worst": {}}
+               "sum": {x: 0.0 for x in AXES_SHOWN + ["VSE", "SLE"]}, "worst": {}}
         for u in us:
             if m not in u["methods"]:
                 continue
@@ -646,7 +650,7 @@ def main():
                 rec["near"][d] += wgt * bool(u["near"][d][j])
             for x in rec["sum"]:
                 rec["sum"][x] += wgt * u["vals"][x][j]
-            for x in ("VSE*", "WME*"):
+            for x in ("VSE*", "SLE*"):
                 val = u["vals"][x][j]
                 if x not in rec["worst"] or val < rec["worst"][x][0]:
                     rec["worst"][x] = (val, u["tag"])
@@ -690,15 +694,15 @@ def main():
         wr = csv.writer(f)
         wr.writerow(["method", "group", "conditions", "analysed", "undominated", "pareto_front"]
                     + [f"near_front_{frac(d)}" for d in NEAR]
-                    + [f"mean_{x}" for x in AXES_SHOWN + ["VSE", "WME"]]
-                    + ["worst_VSE*", "worst_VSE*_condition", "worst_WME*", "worst_WME*_condition"])
+                    + [f"mean_{x}" for x in AXES_SHOWN + ["VSE", "SLE"]]
+                    + ["worst_VSE*", "worst_VSE*_condition", "worst_SLE*", "worst_SLE*_condition"])
         for m in order + few:
             r = meth[m]
             wr.writerow([m, group_of(m), f"{r['n']:.3f}", r["units"], f"{r['und'] / r['n']:.4f}",
                          f"{r['par'] / r['n']:.4f}"] + [f"{r['near'][d] / r['n']:.4f}" for d in NEAR]
-                        + [f"{r['mean'][x]:.5f}" for x in AXES_SHOWN + ["VSE", "WME"]]
+                        + [f"{r['mean'][x]:.5f}" for x in AXES_SHOWN + ["VSE", "SLE"]]
                         + [f"{r['worst']['VSE*'][0]:.5f}", r["worst"]["VSE*"][1],
-                           f"{r['worst']['WME*'][0]:.5f}", r["worst"]["WME*"][1]])
+                           f"{r['worst']['SLE*'][0]:.5f}", r["worst"]["SLE*"][1]])
     with open(os.path.join(out, "pairs.csv"), "w", newline="") as f:
         wr = csv.writer(f)
         wr.writerow(["A", "B", "shared_conditions", "A_dominates_B", "A_dominates_B_in"]
@@ -740,7 +744,7 @@ def main():
             continue
         series = []
         for m in ms:
-            pts = [(u["vals"]["VSE*"][u["methods"].index(m)] * 100, u["vals"]["WME*"][u["methods"].index(m)] * 100,
+            pts = [(u["vals"]["VSE*"][u["methods"].index(m)] * 100, u["vals"]["SLE*"][u["methods"].index(m)] * 100,
                     u["label"], not u["diff"]) for u in us if m in u["methods"]]
             pts = [q for q in pts if not (np.isnan(q[0]) or np.isnan(q[1]))]
             series.append((m, pts))
@@ -807,8 +811,8 @@ def main():
           "*conditions*); they describe this collection of runs, not all possible electorates.",
           "- **Clearly better** and **dominates** are as in analyze.py's reports: the paired 95% interval of the "
           "difference within the condition excludes 0 (sincerity: and the difference is at least 1 point); "
-          "dominance on VSE\\*, WME\\* and sincerity. **Near the front (1 / 2)**: no method in the condition is "
-          "better by 1 (2) points on VSE\\* and WME\\* at once (point estimates); the guide lines of the arrow plots, drawn with analyze.py --overlay guides.",
+          "dominance on VSE\\*, SLE\\* and sincerity. **Near the front (1 / 2)**: no method in the condition is "
+          "better by 1 (2) points on VSE\\* and SLE\\* at once (point estimates); the guide lines of the arrow plots, drawn with analyze.py --overlay guides.",
           "- Pair counts are over the conditions both methods were run in.", ""]
 
     L += ["## Conditions", "", "| Condition | Differs from the defaults | Elections | Methods | Inputs |", "|---|---|---|---|---|"]
@@ -820,17 +824,17 @@ def main():
         L += ["Conditions where not all methods had the same elections (only the common ones are used): "
               + "; ".join(f"{u['tag']}: {u['cover']}" for u in covered), ""]
 
-    head = ["| Method | Group | Conditions | Undominated | Pareto front | Near front (1 / 2) | Mean VSE\\* | Mean WME\\* "
-            "| Mean sincerity | Worst VSE\\* | Worst WME\\* |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+    head = ["| Method | Group | Conditions | Undominated | Pareto front | Near front (1 / 2) | Mean VSE\\* | Mean SLE\\* "
+            "| Mean sincerity | Worst VSE\\* | Worst SLE\\* |", "|---|---|---|---|---|---|---|---|---|---|---|"]
 
     def method_row(m):
         r = meth[m]
         n = r["n"]
         return (f"| {m} | {group_of(m)} | {frac(n)} | {r['und'] / n:.0%} | {r['par'] / n:.0%} | "
                 f"{r['near'][NEAR[0]] / n:.0%} / {r['near'][NEAR[1]] / n:.0%} | {100 * r['mean']['VSE*']:.1f} | "
-                f"{100 * r['mean']['WME*']:.1f} | {100 * r['mean']['sincerity']:.1f} | "
+                f"{100 * r['mean']['SLE*']:.1f} | {100 * r['mean']['sincerity']:.1f} | "
                 f"{100 * r['worst']['VSE*'][0]:.1f} ({r['worst']['VSE*'][1]}) | "
-                f"{100 * r['worst']['WME*'][0]:.1f} ({r['worst']['WME*'][1]}) |")
+                f"{100 * r['worst']['SLE*'][0]:.1f} ({r['worst']['SLE*'][1]}) |")
     L += ["## Methods", "",
           f"Methods run in at least {min_n} of the {n_cond} conditions, sorted by how often undominated, then near "
           "the front. Means are weighted by condition; worst: the lowest value over the conditions, with the "
@@ -885,7 +889,7 @@ def main():
 
     if trace_rows:
         L += ["## Traces", "",
-              "The traced methods across the conditions (--trace): every condition a point of VSE\\* and WME\\* "
+              "The traced methods across the conditions (--trace): every condition a point of VSE\\* and SLE\\* "
               "(learned ballots), the convex hull of a method's points shaded: the area the method spans when the "
               "assumptions change, with the conditions at its corners, which are the extremes. The defaults are "
               "ringed. Points are raw efficiencies, so conditions that move every method (other electorates, "
@@ -893,8 +897,8 @@ def main():
               "square points.", ""]
         for item, ms, fn in traces:
             L += [f"![trace of {item}]({fn})", ""]
-        L += ["| Method | Conditions | Defaults (VSE\\* / WME\\*) | Lowest VSE\\* | Highest VSE\\* | Lowest WME\\* | "
-              "Highest WME\\* | Area |", "|---|---|---|---|---|---|---|---|"]
+        L += ["| Method | Conditions | Defaults (VSE\\* / SLE\\*) | Lowest VSE\\* | Highest VSE\\* | Lowest SLE\\* | "
+              "Highest SLE\\* | Area |", "|---|---|---|---|---|---|---|---|"]
         for m, n, d, lv, hv, lw, hw, ar in trace_rows:
             cell = lambda t: f"{t[0]:.1f} ({t[1]})"
             L.append(f"| {m} | {n} | " + (f"{d[0]:.1f} / {d[1]:.1f}" if d else "—") + " | "
@@ -903,13 +907,13 @@ def main():
 
     # exceptions: where the usual outcome flips
     def sentences(A, B):
-        """One line per measure (dominance, VSE*, WME*): who is ahead how often, and where the other is."""
+        """One line per measure (dominance, VSE*, SLE*): who is ahead how often, and where the other is."""
         r_ab, r_ba = P[(A, B)], P[(B, A)]
         n = r_ab["shared"]
         if n == 0:
             return []
         out_l = []
-        for x, what in (("dom", "dominates"), ("VSE*", "VSE\\*"), ("WME*", "WME\\*")):
+        for x, what in (("dom", "dominates"), ("VSE*", "VSE\\*"), ("SLE*", "SLE\\*")):
             ka, kb = r_ab[x], r_ba[x]
             if ka == 0 and kb == 0:
                 continue
@@ -958,7 +962,7 @@ def main():
             continue
         seen.add(frozenset((A, B)))
         r_ab, r_ba = P[(A, B)], P[(B, A)]
-        if any(min(r_ab[x], r_ba[x]) > 0 for x in ("dom", "VSE*", "WME*")):
+        if any(min(r_ab[x], r_ba[x]) > 0 for x in ("dom", "VSE*", "SLE*")):
             sn = sentences(A, B)
             if sn:
                 blocks.append((A, B, sn))

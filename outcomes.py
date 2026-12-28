@@ -3,11 +3,11 @@
 Every method returns its outcome as winner probabilities P: one number per candidate, summing to 1
 (a lottery; ties are split). What an outcome is worth to someone who values the candidates at v
 (a voter's utilities, a group's summed utilities, the electorate's total utility, each candidate's
-worst margin, ...) is its expected value: value(P, v).
+margin against the smooth lottery, ...) is its expected value: value(P, v).
 
 All code that judges an outcome goes through value():
     strategy/        what a voter or group gains from a ballot, over the polls
-    metrics.py       VSE and WME (total utility and worst margin of the winner, and of random ballot)
+    metrics.py       VSE and SLE (total utility of the winner and their margin against the smooth lottery, and of random ballot)
     nomination.py    what a candidate gains from exiting, re-entering or fielding a clone
     participation.py what absent voters gain (no-show paradox)
 A different kind of outcome (e.g. a committee, for proportional methods) needs a different value()

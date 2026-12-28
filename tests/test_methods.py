@@ -7,7 +7,7 @@ import numpy as np
 _LAB = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [_LAB, os.path.join(_LAB, "tools")]   # the lab's modules, and its tools (show_electorates)
 from methods import METHODS
-from metrics import election_row, worst_margins
+from metrics import election_row, worst_margins, lottery_margins
 import methods as _methods_mod
 _methods_mod.APPROVAL_DEFAULT = 0.0   # the hand-built checks below use the threshold at the voter's mean (draw 0)
 _methods_mod.CAND_LINE = True         # hand-built profiles have no positions: candidates on a line (Asset, delegation)
@@ -138,7 +138,7 @@ for m in ["Plurality", "IRV", "Copeland", "Score", "STAR", "BTR-score", "MARS", 
 
 # Reference points: on the 4-3-2 profile the random ballot elects R, B, G with 4/9, 3/9, 2/9.
 # Worst margins (share of 9): R -1/9 (loses to G 4:5), G +1/9 (beats R 5:4 and B 6:3), B -3/9, K -1.
-r = election_row(u, np.array([0, 1, 0, 0.0]), worst_margins(u))
+r = election_row(u, np.array([0, 1, 0, 0.0]), worst_margins(u), lottery_margins(u))
 check("random-ballot utility", np.array([r["U_rb"]]), [(4 * u[:, 0].sum() + 2 * u[:, 1].sum() + 3 * u[:, 2].sum()) / 9])
 check("WM of G, best WM, random-ballot WM", np.array([r["WM"], r["WM_best"], r["WM_rb"]]),
       [1 / 9, 1 / 9, (4 * -1 / 9 + 2 * 1 / 9 + 3 * -3 / 9) / 9])
@@ -740,7 +740,7 @@ import analyze as _an
 def _rows(f, methods, elections, u=1.0):
     base = {k: "1" for k in _an.PARAMS}
     return [{**base, "seed": "1", "election": str(e), "method": m, "ballots": b, "_file": f, "U_best": str(u + e),
-             "U_rb": "0", "WM_best": "1", "WM_rb": "0", "U_method": str(len(m)), "WM": "0", "sincerity": "1"}
+             "U_rb": "0", "SL_best": "1", "SL_rb": "0", "WM_best": "1", "WM_rb": "0", "U_method": str(len(m)), "SL": "0", "WM": "0", "sincerity": "1"}
             for e in elections for m in methods for b in ("sincere", "learned")]
 rs, notes, cover = _an.combine(_rows("a", ["X", "Y"], range(4)) + _rows("b", ["Y", "Z"], range(3)))
 assert {r["method"] for r in rs} == {"X", "Y", "Z"} and {r["election"] for r in rs} == {"0", "1", "2"}
@@ -1200,10 +1200,37 @@ for _ in range(30):
     _pr = maximal_lottery(_Mr)
     assert abs(_pr.sum() - 1) < 1e-9 and _pr.min() >= 0 and (_pr @ _Mr).min() > -1e-7
 print("maximal lottery ok")
+# smooth lottery (metrics.smooth_lottery): two candidates follow the logistic curve; the solution satisfies its
+# own equation, whatever the size; very sharp it is the maximal lottery; it never jumps
+from metrics import smooth_lottery as _sl, lottery_margins as _lm, margins as _mar
+_m2 = np.array([[0, 0.1], [-0.1, 0]])
+assert np.allclose(_sl(_m2, 99), [1 / (1 + np.exp(-1.7 * np.sqrt(99) * 0.1)), 1 / (1 + np.exp(1.7 * np.sqrt(99) * 0.1))])
+_rs = np.random.default_rng(12)
+for _C in (3, 6, 10):
+    for _n in (1, 9, 99, 10001):
+        _Ms = _rs.uniform(-1, 1, (50, _C, _C))
+        _Ms = (_Ms - _Ms.transpose(0, 2, 1)) / 2
+        _ps = _sl(_Ms, _n)
+        _zs = 1.7 * np.sqrt(_n) * np.einsum("kab,kb->ka", _Ms, _ps)
+        _qs = np.exp(_zs - _zs.max(1, keepdims=True))
+        assert np.allclose(_ps, _qs / _qs.sum(1, keepdims=True), atol=1e-7)
+        assert np.allclose(_ps[7], _sl(_Ms[7], _n), atol=1e-7)                  # many at once or one: the same
+_Mc = np.array([[0, 0.20, -0.04], [-0.20, 0, 0.10], [0.04, -0.10, 0]])            # a cycle
+assert np.allclose(_sl(_Mc, 1e8), maximal_lottery(_Mc), atol=1e-3)
+_path = []                                             # C's lead over A falls from 4 to -4 points: A becomes
+for _x in np.linspace(0.04, -0.04, 81):                # the Condorcet winner halfway
+    _Mx = _Mc.copy()
+    _Mx[2, 0], _Mx[0, 2] = _x, -_x
+    _v = _Mx @ _sl(_Mx, 99)
+    _path.append(_v.max() - _v)
+assert np.abs(np.diff(_path, axis=0)).max() < 0.003    # a tenth of a point of margin moves no value by more
+_wide = np.array([[1.0, 0.5, 0.0]] * 80 + [[0.0, 1.0, 0.5]] * 20)                  # A beats both by 60
+assert np.allclose(_lm(_wide), _mar(_wide)[:, 0], atol=1e-3)       # a clear winner: everyone's margin against them
+print("smooth lottery ok")
 # Further reference points (metrics.reference_points): the candidate nearest the centre of the voters
 from metrics import reference_points
 _u3 = np.array([[1.0, 0.5, 0.0]] * 3 + [[0.0, 1.0, 0.5]] * 2, float)
-_m3 = worst_margins(_u3)
+_m3 = lottery_margins(_u3)
 _pos = np.array([[0.0], [0.0], [0.0], [1.0], [1.0]])
 _cpos = np.array([[0.0], [1.0], [2.0]])
 _rp = reference_points(_u3, _m3, _pos, _cpos)
@@ -1513,6 +1540,8 @@ with open(_os.path.join(_LAB, "tools", "regression.csv"), newline="") as _f:
     _old_rows = [r for r in _csv.DictReader(_f) if r["method"] == "TTR"]
 for r in _old_rows:
     r["method"] = "Top-two runoff"                                     # as a run from before 2026-10-07
+    for _k in ("SL", "SL_best", "SL_rb", "SL_cands"):                  # a reference file from before the SLE axis
+        r.setdefault(_k, r[_k.replace("SL", "WM")])
 with _tf.TemporaryDirectory() as _d:
     _p = _os.path.join(_d, "elections.csv")
     with open(_p, "w", newline="") as _f:
@@ -1525,6 +1554,17 @@ with _tf.TemporaryDirectory() as _d:
 from methods import COMPARISONS as _CMP, run_selection as _rs
 assert all(m in METHODS for m in _CMP["standard"]) and _rs() == [m for m in METHODS if m in _CMP["standard"]]
 assert _rs(exclude=["Plurality"]) == [m for m in _rs() if m != "Plurality"] and "Kemeny-Young" in _rs(["Kemeny-Young"])
+# a run from before the SLE axis (2026-12-25) is refused, with the reason
+with _tf.TemporaryDirectory() as _d:
+    _p = _os.path.join(_d, "elections.csv")
+    with open(_p, "w", newline="") as _f:
+        _w = _csv.DictWriter(_f, [k for k in _old_rows[0] if not k.startswith("SL")], extrasaction="ignore")
+        _w.writeheader()
+        _w.writerows(_old_rows[:2])
+    try:
+        _an.load([_p]); raise AssertionError("a run without the SLE columns was accepted")
+    except SystemExit as _e:
+        assert "SLE" in str(_e)
 print("renamed methods ok")
 # Runs from before 2026-10-29: --campaign was the share campaigns planned with; read as campaigns on, with
 # that share as --coordination
@@ -1838,9 +1878,9 @@ with _mm.candidates(_line([0.0, 1.0, 3.0, 4.0])):
     assert _stt(_Sd, _ud, None, _Sd)["burial"] == 0 and _stt(_Sd, _ud)["burial"] == 1
     _mm.set_lazy(0.0)
 print("strategy types of delegated ballots ok")
-# the trade-off span (metrics.span): the candidates no other beats on both the normalized total and the worst
-# margin; a single candidate where the Condorcet winner also has the best normalized total
-from metrics import span as _span, worst_margins as _wmg
+# the trade-off span (metrics.span): the candidates no other beats on both the normalized total and the margin
+# against the smooth lottery; a single candidate where the Condorcet winner also has the best normalized total
+from metrics import span as _span, lottery_margins as _wmg
 _us = np.array([[0.6, 1.0, 0.0]] * 5 + [[0.0, 1.0, 0.2]] * 4)            # B is everyone's favourite
 assert _span(_us, _wmg(_us)).tolist() == [False, True, False]             # B: Condorcet winner and best total
 _ut = np.array([[1.0, 0.0, 0.5]] * 5 + [[0.0, 1.0, 0.95]] * 4)           # A wins pairwise, C has the best total
@@ -1866,14 +1906,14 @@ assert np.isnan(_an.gap(_X[:, :1].T, _X[:, 1:].T, None)).all()
 print("gap to the frontier ok")
 # random juries (metrics.juries): the whole electorate is one draw and follows the normalized rule; a jury's
 # winner is judged on everyone; equivalent jury size (analyze.jury_size) interpolates on a log scale
-from metrics import juries as _jur, jury_text as _jt, parse_jury as _pj, worst_margins as _wm2
+from metrics import juries as _jur, jury_text as _jt, parse_jury as _pj, lottery_margins as _wm2
 _uj = np.random.default_rng(5).random((40, 4))
 _mj = _wm2(_uj)
 _J = _jur(_uj, _mj, np.random.default_rng(0), sizes=[2, 9, 65])
 assert sorted(_J) == [2, 9, 40]                              # sizes from the electorate up are replaced by it
 _un = (_uj - _uj.min(1, keepdims=True)) / (_uj.max(1, keepdims=True) - _uj.min(1, keepdims=True))
 assert abs(_J[40][0][-1] - _uj.sum(0)[np.argmax(_un.sum(0))]) < 1e-9          # lam = 1: normalized utility winner
-assert abs(_J[40][1][0] - _mj.max()) < 1e-9                                    # lam = 0: best worst margin
+assert abs(_J[40][1][0] - _mj.max()) < 1e-9                                    # lam = 0: best against the smooth lottery
 _back = _pj(_jt(_J))
 assert all(np.allclose(_back[k][0], _J[k][0], rtol=1e-5) and np.allclose(_back[k][1], _J[k][1], rtol=1e-5) for k in _J)
 _JP = {1: np.zeros((1, 1, 2)), 4: np.array([[[0.4, 0.4]]]), 16: np.array([[[0.8, 0.8]]])}

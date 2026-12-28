@@ -60,8 +60,8 @@ def main():
                   cands_vote=int(p.get("cands_vote", 0)))      # as run.simulate
     orig = run.election_row
 
-    def row(u, P, m_cand):                     # run's election_row, plus the dark-horse measures
-        r = orig(u, P, m_cand)
+    def row(u, P, m_cand, v_cand):                     # run's election_row, plus the dark-horse measures
+        r = orig(u, P, m_cand, v_cand)
         C = u.shape[1]
         pos = np.argsort(np.argsort(u, axis=1), axis=1)             # each voter's ranking: 0 = least liked
         dark_b = ranks(pos.sum(axis=0)) >= 4

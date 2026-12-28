@@ -8,8 +8,8 @@ answered polls strategically (the strategy engine, --engine; see strategy/__init
 The "learned" rows hold those ballots.
 
 Axes of the Pareto front (0 = random ballot, 100 = best candidate; see metrics.py):
-    VSE, WME     voter satisfaction and worst-margin efficiency, sincere ballots
-    VSE*, WME*   the same with learned ballots
+    VSE, SLE     voter satisfaction and smooth lottery efficiency, sincere ballots
+    VSE*, SLE*   the same with learned ballots (WME, worst-margin efficiency, is reported alongside)
 CE, CE* (Condorcet efficiency) are reported alongside, as are the sincerity of the learned
 ballots (see strategy.sincerity) and the share of elections where the strategic ballots settled
 (poll rounds: the last round repeated the one before).
@@ -24,7 +24,7 @@ Outputs, in one folder per run (--out; a name without a directory goes into outp
 run-<date>-<time>). `python analyze.py <folder>` puts its analysis into <folder>/analysis/.
     elections.csv   one row per (election, method, ballots), with the run's parameters as columns,
                     so several runs can be combined (see analyze.py)
-    summary.csv     one row per method, with on_front for the VSE*/WME*/sincerity front
+    summary.csv     one row per method, with on_front for the VSE*/SLE*/sincerity front
     table.txt       the printed table
     command.txt     the command, simulator version and start time (a resumed run adds its own)
 Every election is saved as soon as it is done; after an interruption the same command with
@@ -52,7 +52,7 @@ from ballots import score_ballots
 from outcomes import value as outcome_value
 from strategy import (respond, strategy_types, default_poll_size, fidelity, implied_values, ENGINES, DEFAULT_ENGINE,
                       ENGINE_PARAMS, engine_params)
-from metrics import election_row, summarize, pareto, worst_margins, electorate_stats, ballot_condorcet, ties, maximal_lottery, reference_points, juries, jury_text, FRONT_TOLERANCE
+from metrics import election_row, summarize, pareto, worst_margins, lottery_margins, electorate_stats, ballot_condorcet, ties, maximal_lottery, reference_points, juries, jury_text, FRONT_TOLERANCE
 import participation as part
 import manipulation as manip
 
@@ -137,14 +137,17 @@ def one_election(job):
                                   np.random.default_rng([seed, e, zlib.crc32(b"clones")]),
                                   ele.voter_weights, ele.cand_weights, getattr(sc, "utility", "exp"))
     m_cand = worst_margins(u)                       # each candidate's worst head-to-head margin
+    v_cand = lottery_margins(u)                     # each candidate's margin against the smooth lottery
     estats = electorate_stats(u)                    # properties of the electorate, for the report
     # the maximal lottery of the sincere preferences, a reference point like the random ballot
     gt = (u[:, :, None] > u[:, None, :]).sum(axis=0)
     p_ml = maximal_lottery((gt - gt.T).astype(float))
-    estats["U_ml"], estats["WM_ml"] = float(p_ml @ u.sum(axis=0)), float(p_ml @ m_cand)
-    estats.update(reference_points(u, m_cand, voters, cands, ele.voter_weights))   # further reference points
-    # every candidate's total utility and worst margin, for the frontier of what any rule could reach
+    estats["U_ml"], estats["SL_ml"] = float(p_ml @ u.sum(axis=0)), float(p_ml @ v_cand)
+    estats.update(reference_points(u, v_cand, voters, cands, ele.voter_weights))   # further reference points
+    # every candidate's total utility and margin against the smooth lottery, for the frontier of what any rule
+    # could reach; and their worst margin
     estats["U_cands"] = ";".join(f"{x:.6g}" for x in u.sum(axis=0))
+    estats["SL_cands"] = ";".join(f"{x:.6g}" for x in v_cand)
     estats["WM_cands"] = ";".join(f"{x:.6g}" for x in m_cand)
     # every candidate's total of the voters' normalized utilities (each voter stretched to 0..1, least to
     # most liked), for the frontier of normalized ballots (analyze.normalized_frontier)
@@ -153,7 +156,7 @@ def one_election(job):
     estats["Ur_cands"] = ";".join(f"{x:.6g}" for x in score_ballots(u, 0.0).sum(axis=0))
     estats["Un_cands"] = ";".join(f"{x:.6g}" for x in ((u - mn) / np.where(mx - mn > 1e-12, mx - mn, 1)).sum(axis=0))
     # random juries (metrics.juries; own stream): stored once per election, in its first row
-    jury = {"jury": jury_text(juries(u, m_cand, np.random.default_rng([seed, e, zlib.crc32(b"jury")])))}
+    jury = {"jury": jury_text(juries(u, v_cand, np.random.default_rng([seed, e, zlib.crc32(b"jury")])))}
     # strategic voters: own random stream, the same voters for every method
     # adaptive voters: the next share of the same draw; their place in it is their personal threshold (0..1)
     draw = np.random.default_rng([seed, e, zlib.crc32(b"strategic")]).random(len(u))
@@ -187,8 +190,8 @@ def one_election(job):
             defined = sincerity_defined(name)          # blank for TRASH and the Inverse-* methods
             with candidates(candidate_utilities(cu_c, full_field)):
                 P_0 = m.honest(u)                      # honest on the original field
-            orig_cols = ({"U_orig": float(outcome_value(P_0, u.sum(axis=0))), "WM_orig": float(outcome_value(P_0, m_cand))}
-                         if nominating else {"U_orig": "", "WM_orig": ""})
+            orig_cols = ({"U_orig": float(outcome_value(P_0, u.sum(axis=0))), "SL_orig": float(outcome_value(P_0, v_cand))}
+                         if nominating else {"U_orig": "", "SL_orig": ""})
             on_cache = {}
 
             def on_field(ents, moved=0):
@@ -216,7 +219,7 @@ def one_election(job):
                                   "nom_race": moved if racing else ""}
                     check = (lambda B: part.no_show(m, B, uf, u, back)) if participation else (lambda B: part.NAN)
                     S = m.sincere(uf)
-                    row = {**election_row(u, P_h, m_cand), **estats, **(jury if name == names[0] else {"jury": ""}),
+                    row = {**election_row(u, P_h, m_cand, v_cand), **estats, **(jury if name == names[0] else {"jury": ""}),
                            "sincerity": 1.0 if defined else "",
                            "fidelity": 1.0 if defined else "", "settled": 1,
                            "adapted": "", "compromise": 0.0, "pushover": 0.0, "burial": 0.0, "exaggeration": 0.0,
@@ -280,13 +283,13 @@ def one_election(job):
                             "camp_follow": "", "camp_top": "", "bold": "", "changed": ""})
                 cs_r = cst.get(r, {})
                 out.append({"rounds": r, "election": e, "method": name, "ballots": "learned",
-                            **election_row(u, P_l, m_cand), **estats, "jury": "", **ballot_condorcet(m, B, u, back, P_l),
+                            **election_row(u, P_l, m_cand, v_cand), **estats, "jury": "", **ballot_condorcet(m, B, u, back, P_l),
                             **ties(m, B, P_l),
                             "sincerity": sin if defined else "",
                             "fidelity": float(fidelity(m, B, uf, honest_B).mean()) if defined else "",
                             "settled": int(settled), "adapted": act[r] if adaptive is not None else "",
                             **strategy_types(B, m.pref(uf), lead.get(r), m.sincere(uf)), **nstats,
-                            "U_orig": "", "WM_orig": "", **check(B), **manip.NAN,
+                            "U_orig": "", "SL_orig": "", **check(B), **manip.NAN,
                             # campaigns and risk (docs/campaigns.md): blank when off
                             "camp_follow": cs_r.get("follow", "") if camp else "",
                             "camp_top": (int(orig[cs_r["top"]]) if cs_r.get("top", -1) >= 0 else -1) if camp and cs_r else "",
@@ -836,6 +839,9 @@ def resume_state(path, names, rounds_per_run):
     if not rows:
         return {}, header
     missing = [k for k in PARAMS if k not in header]
+    if "SL" not in header:
+        raise SystemExit(f"{path} was made before 2026-12-25, when the majority axis became SLE: it cannot be "
+                         "resumed; rerun it")
     if missing:
         raise SystemExit(f"{path} predates the column(s) {', '.join(missing)}: it cannot be resumed; rerun it "
                          "(it can still be analysed)")
@@ -1105,19 +1111,20 @@ def main():
         sinc = [r for r in results if r["method"] == m and r["ballots"] == "sincere"]
         lrn = [r for r in results if r["method"] == m and r["ballots"] == "learned"]
         s, l = summarize(sinc), summarize(lrn)
-        # with nomination: honest on the field as drawn (U_orig, WM_orig)
-        o = (summarize([{**r, "U_method": r["U_orig"], "WM": r["WM_orig"]} for r in sinc])
-             if sinc and sinc[0].get("U_orig") not in (None, "") else {"VSE": float("nan"), "WME": float("nan")})
-        summ[m] = {"VSE_orig": o["VSE"], "WME_orig": o["WME"], "VSE": s["VSE"], "WME": s["WME"], "VSE_learned": l["VSE"], "WME_learned": l["WME"],
+        # with nomination: honest on the field as drawn (U_orig, SL_orig)
+        o = (summarize([{**r, "U_method": r["U_orig"], "SL": r["SL_orig"]} for r in sinc])
+             if sinc and sinc[0].get("U_orig") not in (None, "") else {"VSE": float("nan"), "SLE": float("nan")})
+        summ[m] = {"VSE_orig": o["VSE"], "SLE_orig": o["SLE"], "VSE": s["VSE"], "SLE": s["SLE"], "VSE_learned": l["VSE"], "SLE_learned": l["SLE"],
+                   "WME": s["WME"], "WME_learned": l["WME"],
                    "CE": s["CE"], "CE_learned": l["CE"],
                    "sincerity": float(np.mean([r["sincerity"] for r in lrn])) if sincerity_defined(m) else float("nan"),
                    "settled": float(np.mean([r["settled"] for r in lrn]))}
-    axes = ["VSE_learned", "WME_learned", "sincerity"]
+    axes = ["VSE_learned", "SLE_learned", "sincerity"]
     # undefined sincerity (TRASH, Inverse-*): no advantage on that axis in this quick check
     front = set(pareto([[summ[m][x] if not np.isnan(summ[m][x]) else -np.inf for x in axes] for m in names],
-                       tol=[FRONT_TOLERANCE["VSE*"], FRONT_TOLERANCE["WME*"], FRONT_TOLERANCE["sincerity"]]))
+                       tol=[FRONT_TOLERANCE["VSE*"], FRONT_TOLERANCE["SLE*"], FRONT_TOLERANCE["sincerity"]]))
 
-    cols = (["VSE_orig", "WME_orig"] if a.exits or a.clones else []) + ["VSE", "WME", "VSE_learned", "WME_learned",
+    cols = (["VSE_orig", "SLE_orig"] if a.exits or a.clones else []) + ["VSE", "SLE", "VSE_learned", "SLE_learned", "WME", "WME_learned",
                                                                        "CE", "CE_learned", "sincerity", "settled"]
     with open(os.path.join(out, "summary.csv"), "w", newline="") as f:
         w = csv.writer(f)
@@ -1131,16 +1138,17 @@ def main():
           f"strategic share {a.strategic}, adaptive share {p['adaptive']}, scores 0..{a.max_score}"
           f"{f', nomination: exits {a.exits}, clones {a.clones}, race cost {a.race_cost}' if a.exits or a.clones else ''}; seed {a.seed}")
     nom = bool(a.exits or a.clones)
-    lines.append(f"{'method':<26}" + (f"{'VSE°':>7}{'WME°':>7}" if nom else "") + f"{'VSE':>7}{'WME':>7}{'VSE*':>7}{'WME*':>7}{'CE':>7}{'CE*':>7}{'sincerity':>11}{'settled':>9}  front")
+    lines.append(f"{'method':<26}" + (f"{'VSE°':>7}{'SLE°':>7}" if nom else "") + f"{'VSE':>7}{'SLE':>7}{'VSE*':>7}{'SLE*':>7}{'WME':>7}{'WME*':>7}{'CE':>7}{'CE*':>7}{'sincerity':>11}{'settled':>9}  front")
     for m in sorted(names, key=lambda m: -summ[m]["VSE_learned"]):
         s = summ[m]
-        lines.append(f"{m:<26}" + (f"{s['VSE_orig']*100:7.1f}{s['WME_orig']*100:7.1f}" if nom else "") + f"{s['VSE']*100:7.1f}{s['WME']*100:7.1f}{s['VSE_learned']*100:7.1f}{s['WME_learned']*100:7.1f}"
+        lines.append(f"{m:<26}" + (f"{s['VSE_orig']*100:7.1f}{s['SLE_orig']*100:7.1f}" if nom else "") + f"{s['VSE']*100:7.1f}{s['SLE']*100:7.1f}{s['VSE_learned']*100:7.1f}{s['SLE_learned']*100:7.1f}"
+              f"{s['WME']*100:7.1f}{s['WME_learned']*100:7.1f}"
               f"{s['CE']*100:7.1f}{s['CE_learned']*100:7.1f}"
               + (f"{s['sincerity']*100:10.1f}%" if not np.isnan(s['sincerity']) else f"{'—':>11}")
               + f"{s['settled']*100:8.0f}%"
               f"  {'*' if names.index(m) in front else ''}")
-    lines.append("0 = random ballot, 100 = best candidate; *: with learned ballots; front on VSE*, WME*, sincerity"
-                 + ("; °: honest on the field as drawn, without nomination (VSE, WME: honest after nomination)" if nom else ""))
+    lines.append("0 = random ballot, 100 = best candidate; *: with learned ballots; front on VSE*, SLE*, sincerity"
+                 + ("; °: honest on the field as drawn, without nomination (VSE, SLE: honest after nomination)" if nom else ""))
     with open(os.path.join(out, "table.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print("\n".join(lines))

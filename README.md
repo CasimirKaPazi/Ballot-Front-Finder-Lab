@@ -16,11 +16,11 @@ A simulator for comparing single-winner voting methods: plurality, runoffs, IRV,
 **What is measured.** Two efficiencies, both 0 for a random ballot and 100 for the best candidate of each election ([analysis](docs/analysis.md), Axes):
 
 - **VSE**, voter satisfaction efficiency: the winner's total utility (how well the electorate as a whole likes them);
-- **WME**, worst-margin efficiency: the winner's smallest head-to-head margin against any rival (how strongly a majority could object that another candidate should have won).
+- **SLE**, smooth lottery efficiency: how much of the electorate would rather have another candidate than the winner, measured against a lottery of the candidates who win their head-to-head matches (nearly always the Condorcet winner). Little is lost where the Condorcet winner leads by a vote, a lot where they lead by far.
 
-The two pull apart, so no method can reach 100 on both; the lab computes the boundary that any rule could reach knowing everyone's true preferences (the reachable frontier). Each value comes with sincere ballots (VSE, WME) and after the poll rounds (VSE\*, WME\*), together with the **sincerity** of the strategic ballots. The main comparison is on VSE\*, WME\* and sincerity: how good the result is with strategic voters, and how honest they can be.
+The two pull apart, so no method can reach 100 on both; the lab computes the boundary that any rule could reach knowing everyone's true preferences (the reachable frontier). Each value comes with sincere ballots (VSE, SLE) and after the poll rounds (VSE\*, SLE\*), together with the **sincerity** of the strategic ballots. The main comparison is on VSE\*, SLE\* and sincerity: how good the result is with strategic voters, and how honest they can be.
 
-**What you get.** `run.py` and `sweep.py` produce CSV files with one row per election, method and ballot set; `analyze.py` turns them into a Markdown report with paired bootstrap intervals, the methods no other method beats (the front), paired comparisons and plots: how strategy moves each method in the VSE/WME plane, how methods change across parameter sweeps, and where they stand relative to the frontier. `compare.py` looks across a whole folder of runs: how each method does over all its conditions, who beats whom how often, and the exceptions.
+**What you get.** `run.py` and `sweep.py` produce CSV files with one row per election, method and ballot set; `analyze.py` turns them into a Markdown report with paired bootstrap intervals, the methods no other method beats (the front), paired comparisons and plots: how strategy moves each method in the VSE/SLE plane, how methods change across parameter sweeps, and where they stand relative to the frontier. `compare.py` looks across a whole folder of runs: how each method does over all its conditions, who beats whom how often, and the exceptions.
 
 The model builds on voter satisfaction efficiency (Jameson Quinn's VSE simulations) and on Chris Smith's spatial voter model, and the strategy model takes inspiration from John Huang's votesim ([summary report](http://votesim.usa4r.org/summary-report.html), [code](https://github.com/johnh865/election_sim)): front-runners, coalitions of the voters who prefer one of them, and one- and two-sided strategy; in the strategy model, rounds of best responses to the previous poll (level-k reasoning), the leader rule of Myerson and Weber (1993) emerges instead of being coded. Its assumptions are spelled out in [the model](docs/model.md), and eight Inverse-\* methods (honest voting elects the worst candidate) test whether voters learn their way back.
 
@@ -45,14 +45,14 @@ The model builds on voter satisfaction efficiency (Jameson Quinn's VSE simulatio
 - Also: strategic nomination (candidates withdraw or field clones, before and between the poll rounds; off by default), a first poll from a previous election (does a method let the electorate leave a strategic state?), a check of the no-show paradox, and a manipulation test (how often and how badly an informed coalition can manipulate from honest ballots, one- and two-sided).
 
 **Measures** ([analysis](docs/analysis.md))
-- VSE and WME with the same reference points (random ballot and best candidate), with honest and with strategic ballots, plus Condorcet efficiency and how often the winner is a poor candidate (below the median candidate), which averages hide.
+- VSE and SLE with the same reference points (random ballot and best candidate), with honest and with strategic ballots, plus Condorcet efficiency and how often the winner is a poor candidate (below the median candidate), which averages hide.
 - The reachable frontier and region: what any rule could reach knowing every voter's utilities; and the frontier of normalized ballots: what is within reach when every voter uses their own scale, as ballots do.
 - Sincerity (how far strategic ballots go against the voters' own preferences, scaled per ballot format) and fidelity (how much of what the honest ballot says the strategic ballots keep), the kinds of strategy used (compromise, burial, push-over), the Condorcet winner as cast ballots would show it, and ties (results decided by lot, pairs the ballots leave tied).
 
 **Analysis** ([analysis](docs/analysis.md), Analysis)
 - Paired bootstrap over elections, so methods are compared on the same electorates; the Pareto front and the methods no other clearly beats; paired differences.
 - Sweeps over any parameter, one at a time or as a grid, with rank stability against a noise reference: does an assumption change which methods do well?
-- Plots: honest-to-strategic shifts in the VSE/WME plane, sincerity and fidelity, a ternary map of the front, chains across sweeps, heatmaps and single methods tracked across conditions.
+- Plots: honest-to-strategic shifts in the VSE/SLE plane, sincerity and fidelity, a ternary map of the front, chains across sweeps, heatmaps and single methods tracked across conditions.
 
 **Working with runs** ([running](docs/running.md))
 - One folder per run with its analysis; runs can be resumed after an interruption and give the same result row for row; results of separate runs combine, so a new method is compared without rerunning the others; older results files stay readable.
@@ -83,7 +83,7 @@ Every run or sweep writes into its own folder in `output/`, and `analyze.py` wri
 |---|---|
 | [docs/model.md](docs/model.md) | The model: electorates and their defaults, ballots and sincere voting (honest approval, laziness, the score range), the strategy engine (poll rounds, partial strategy and adaptive voters, coordination), starting information, strategic nomination, participation, manipulation test |
 | [docs/methods.md](docs/methods.md) | Groups and sets, every method's rule, add-ons |
-| [docs/analysis.md](docs/analysis.md) | Measures and analysis: the axes (VSE, WME, CE), the reachable frontier, strategy types, sincerity and fidelity, the front, the report and its plots, robustness and rank stability |
+| [docs/analysis.md](docs/analysis.md) | Measures and analysis: the axes (VSE, SLE, CE), the reachable frontier, strategy types, sincerity and fidelity, the front, the report and its plots, robustness and rank stability |
 | [docs/running.md](docs/running.md) | Running: output folders and what a run writes, progress and resuming, all parameters of `run.py`, `sweep.py` and `analyze.py`, combining runs, older results files, renamed methods, safety and fingerprints, comparing across many runs (`compare.py`), the files of the code, checking changes |
 | [docs/reference-runs.md](docs/reference-runs.md) | The reference runs: the main experiments as commands, their cost, the analysis, and what to publish |
 | [docs/addons.md](docs/addons.md) | Tutorial: writing your own method as an add-on |

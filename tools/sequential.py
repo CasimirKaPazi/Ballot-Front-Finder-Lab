@@ -12,8 +12,8 @@ triple, rendered in the method's format from the voter's own utilities.
 
 What it shows, per method, over the elections (one random order each; --orders 2 or more draws more
 orders of the same electorate):
-    VSE, WME     honest ballots, as run.py
-    VSE~, WME~   the sequential ballots
+    VSE, SLE     honest ballots, as run.py
+    VSE~, SLE~   the sequential ballots
     CE, CE~      Condorcet efficiency, honest and sequential
     strategic    the share of voters casting another ballot than their honest one, overall and by
                  their place in the order (fifths: first fifth of the voters to the last)
@@ -46,7 +46,7 @@ import run  # noqa: E402
 import methods  # noqa: E402
 from methods import METHODS, set_max_score, set_lazy, set_voter_lazy, set_voter_approval  # noqa: E402
 from methods import set_candidates, candidate_utilities  # noqa: E402
-from metrics import election_row, worst_margins, summarize  # noqa: E402
+from metrics import election_row, worst_margins, lottery_margins, summarize  # noqa: E402
 from models import draw_electorate  # noqa: E402
 from nomination import cand_prefs  # noqa: E402
 from run import lazy_cuts  # noqa: E402
@@ -145,7 +145,7 @@ def main():
         set_voter_approval(np.random.default_rng([p["seed"], e, zlib.crc32(b"approval")]).random(n))
         cu = cand_prefs(ele.cands, sc.width, ele.cand_weights, getattr(sc, "utility", "exp"))
         set_candidates(candidate_utilities(cu, [(d, 0) for d in range(C)]))
-        m_cand = worst_margins(u)
+        m_cand, v_cand = worst_margins(u), lottery_margins(u)
         gt = (u[:, :, None] > u[:, None, :]).sum(axis=0)
         mg = (gt - gt.T) / n
         cw = np.flatnonzero((mg > 0).sum(axis=1) == C - 1)
@@ -157,13 +157,13 @@ def main():
             if (m.ballot, C) not in moves:
                 moves[(m.ballot, C)] = move_list(m.ballot, C)
             S = m.sincere(u)
-            rows[name]["h"].append(election_row(u, m.honest(u), m_cand))
+            rows[name]["h"].append(election_row(u, m.honest(u), m_cand, v_cand))
             Ps = []
             for k, order in enumerate(orders):
                 B, st = sequential(m, u, S, order, moves[(m.ballot, C)], a.from_honest)
                 P = m.tally(B)
                 Ps.append(P)
-                rows[name]["s"].append(election_row(u, P, m_cand))
+                rows[name]["s"].append(election_row(u, P, m_cand, v_cand))
                 strat[name].append(st[order])          # by place in the order
             d = [0.5 * float(np.abs(Ps[i] - Ps[j]).sum()) for i in range(len(Ps)) for j in range(i + 1, len(Ps))]
             apart[name].append(float(np.mean(d)) if d else np.nan)
@@ -172,7 +172,7 @@ def main():
     print(file=sys.stderr)
     print(f"Sequential voting{' from the honest ballots' if a.from_honest else ''}: {a.elections} elections, {a.orders} order(s) each, {a.voters} voters, "
           f"{a.cands} candidates, seed {a.seed}. ~: sequential ballots.")
-    head = f"{'method':<16}{'VSE':>7}{'WME':>7}{'VSE~':>7}{'WME~':>7}{'CE':>7}{'CE~':>7}{'strat':>7}  by fifth of the order"
+    head = f"{'method':<16}{'VSE':>7}{'SLE':>7}{'VSE~':>7}{'SLE~':>7}{'CE':>7}{'CE~':>7}{'strat':>7}  by fifth of the order"
     if a.orders > 1:
         head += "            orders"
     print(head)
@@ -180,7 +180,7 @@ def main():
         h, s = summarize(rows[name]["h"]), summarize(rows[name]["s"])
         st = np.array(strat[name])
         fifths = [st[:, k * st.shape[1] // 5:(k + 1) * st.shape[1] // 5].mean() for k in range(5)]
-        line = (f"{name:<16}{h['VSE'] * 100:7.1f}{h['WME'] * 100:7.1f}{s['VSE'] * 100:7.1f}{s['WME'] * 100:7.1f}"
+        line = (f"{name:<16}{h['VSE'] * 100:7.1f}{h['SLE'] * 100:7.1f}{s['VSE'] * 100:7.1f}{s['SLE'] * 100:7.1f}"
                 f"{h['CE'] * 100:7.1f}{s['CE'] * 100:7.1f}{st.mean() * 100:6.1f}%  "
                 + " ".join(f"{f * 100:4.1f}" for f in fifths))
         if a.orders > 1:

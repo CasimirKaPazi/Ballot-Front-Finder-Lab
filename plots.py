@@ -75,7 +75,7 @@ def _repel(ax, texts, anchors, iterations=300):
 
 
 VSE_LABEL = "VSE (%; 0 = random ballot, 100 = best candidate)"
-WME_LABEL = "WME (%; 0 = random ballot, 100 = best worst margin)"
+SLE_LABEL = "SLE (%; 0 = random ballot, 100 = best against the smooth lottery)"
 UNREACHABLE = "#ecebe7"
 BOUNDARY = "#a8a7a2"       # line along the edge of every unreachable area
 
@@ -86,14 +86,14 @@ REACH = 0.0     # a boundary (100, the frontier) is brought into view only if it
 DOT = 0.81      # dot areas x this (0.9 of the earlier diameter, 2026-10-27)
 FORMATS = ["png"]   # file formats of the plots, the first linked in the reports (analyze.py / compare.py --format)
 DPI = 150           # resolution of raster formats (--dpi)
-# what the VSE/WME plots draw besides the methods (analyze.py --overlay): "frontier" (the reachable region
+# what the VSE/SLE plots draw besides the methods (analyze.py --overlay): "frontier" (the reachable region
 # and the 100 lines), "guides" (−1 … −8 lines), "normalized" (the normalized-ballots line), "points"
 # (reference points; POINTS: which, None = all)
 OVERLAY = {"frontier", "guides", "normalized", "rounded", "points", "juries"}
 POINTS = None
 SHORT = {"maximal lottery": "max. lottery",
          "nearest the median voter": "median voter", "nearest the mean voter": "mean voter",
-         "normalized utility winner": "NUW", "best worst margin": "best WM"}   # labels in the plots
+         "normalized utility winner": "NUW", "best against the smooth lottery": "best SL"}   # labels in the plots
 NAME_MAX = 32       # method names longer than this (compositions) are cut in the plots; the reports keep them whole
 
 
@@ -164,7 +164,7 @@ def _crossing(A, B, a):
 
 def _guides(ax, bx, by):
     """Faint copies of the boundary polyline (bx, by) shifted by d points down and left on both axes,
-    for d in GUIDES: a method on the line marked -d could gain d points of VSE and of WME at once
+    for d in GUIDES: a method on the line marked -d could gain d points of VSE and of SLE at once
     before it hits the frontier. Separates moving along the trade-off from getting worse on both."""
     x0, x1 = ax.get_xlim()
     y0, y1 = ax.get_ylim()
@@ -187,7 +187,7 @@ def _guides(ax, bx, by):
 
 def _normalized(ax, N, R=None, label="normalized ballots", style=(0, (1, 2)), color=None):
     """The frontier of normalized ballots (analyze.normalized_frontier): a faint dotted line, labelled at
-    its best-VSE end, and from there straight down: with normalized ballots, giving up more WME buys no
+    its best-VSE end, and from there straight down: with normalized ballots, giving up more SLE buys no
     more VSE, so the line is a wall on the right. Beyond it lies what needs more than each voter's own
     scale: how much one voter cares compared with another. With R (the reachable region) the line is
     clipped to it, as the guides are."""
@@ -219,12 +219,12 @@ def _juries(ax, J):
 
 
 def _frontier(ax, F, R=None, refs=None, N=None, NR=None, J=None):
-    """Draw the reachable frontier (points (VSE, WME) as fractions, best WME first) and grey out the
+    """Draw the reachable frontier (points (VSE, SLE) as fractions, best SLE first) and grey out the
     region beyond it, which no rule can reach in these elections. With R (the whole reachable region,
     see analyze.region) everything outside that polygon is greyed out: also the parts below the ends of
-    the trade-off (always electing the best-WME candidate pins VSE as well). Faint guide lines mark
+    the trade-off (always electing the best-SLE candidate pins VSE as well). Faint guide lines mark
     1, 2, 4, 8 points below the frontier (see _guides); without a frontier they follow the 100 / 100
-    corner instead. refs: reference points {name: (VSE, WME)} as fractions, drawn as small crosses
+    corner instead. refs: reference points {name: (VSE, SLE)} as fractions, drawn as small crosses
     where they fall inside the plot. N: the frontier of normalized ballots, a dotted line (_normalized).
     NR: the same with ballots rounded to the score range, dash-dotted. What is drawn follows OVERLAY and POINTS."""
     x0, x1 = ax.get_xlim()
@@ -286,7 +286,7 @@ def _frontier(ax, F, R=None, refs=None, N=None, NR=None, J=None):
         px = np.concatenate([[x[0], x[0]], x, [hx, hx]])
         py = np.concatenate([[hy, y[0]], y, [y[-1], hy]])
         ax.fill(px, py, color=UNREACHABLE, zorder=0, lw=0)
-    # boundary for the guides: WME = 100 up to the frontier, the frontier, then VSE = 100 below it
+    # boundary for the guides: SLE = 100 up to the frontier, the frontier, then VSE = 100 below it
     bx = np.concatenate([[min(x0, x[0]), x[0]], x, [100, 100]])
     by = np.concatenate([[100, 100], y, [y[-1], min(y0, y[-1])]])
     ax.plot(bx, by, color=BOUNDARY, lw=1.0, zorder=1)
@@ -323,9 +323,9 @@ def _errorbars(ax, r, idx, xa, ya, color, alpha):
 
 
 def _original(r):
-    """With strategic nomination: (VSE°, WME°) per method, honest on the field as drawn; else None."""
+    """With strategic nomination: (VSE°, SLE°) per method, honest on the field as drawn; else None."""
     nm = r.get("nomination") or {}
-    vo, wo = nm.get("VSE_o"), nm.get("WME_o")
+    vo, wo = nm.get("VSE_o"), nm.get("SLE_o")
     if vo is None or np.all(np.isnan(vo)):
         return None
     return np.asarray(vo), np.asarray(wo)
@@ -337,7 +337,7 @@ def _arrow(ax, p0, p1, lw=1.1, scale=9):
 
 
 def arrows(r, path, hide, errorbars=False):
-    """Honest (open circle) -> learned ballots (filled) in the VSE / WME plane, all methods together.
+    """Honest (open circle) -> learned ballots (filled) in the VSE / SLE plane, all methods together.
     With strategic nomination a step between: honest on the field as drawn (open circle, the result
     without nomination) -> after nomination (open diamond, honest ballots on the new field) -> learned.
     The grey area beyond the curve is out of reach for any rule in these elections (see analyze.frontier).
@@ -354,8 +354,8 @@ def arrows(r, path, hide, errorbars=False):
     texts, anchors = [], []
     orig = _original(r)
     for j in idx:
-        xn, yn = r["VSE"][j] * 100, r["WME"][j] * 100
-        x1, y1 = r["VSE*"][j] * 100, r["WME*"][j] * 100
+        xn, yn = r["VSE"][j] * 100, r["SLE"][j] * 100
+        x1, y1 = r["VSE*"][j] * 100, r["SLE*"][j] * 100
         if orig is not None:                       # honest -> nomination -> learned
             x0, y0 = orig[0][j] * 100, orig[1][j] * 100
             _arrow(ax, (x0, y0), (xn, yn))
@@ -371,10 +371,10 @@ def arrows(r, path, hide, errorbars=False):
         anchors.append((x1, y1))
         texts.append(ax.text(x1 + 0.12, y1, name_label(r["methods"][j]), fontsize=7.5, color=INK2, va="center", zorder=5))
     if errorbars:
-        _errorbars(ax, r, idx, "VSE", "WME", MUTED, 0.35)
-        _errorbars(ax, r, idx, "VSE*", "WME*", INK2, 0.7)
+        _errorbars(ax, r, idx, "VSE", "SLE", MUTED, 0.35)
+        _errorbars(ax, r, idx, "VSE*", "SLE*", INK2, 0.7)
     ax.set_xlabel(VSE_LABEL)
-    ax.set_ylabel(WME_LABEL)
+    ax.set_ylabel(SLE_LABEL)
     _pad(ax)
     _unreachable(ax, "xy", lines=r.get("frontier") is None)
     _frontier(ax, r.get("frontier"), r.get("region"), r.get("references"), r.get("nfrontier"), r.get("rfrontier"),
@@ -394,14 +394,14 @@ def arrows(r, path, hide, errorbars=False):
 
 
 def shift(r, path, hide):
-    """The same shifts as a dumbbell chart: one row per method, VSE and WME panels. Rows sorted by VSE.
+    """The same shifts as a dumbbell chart: one row per method, VSE and SLE panels. Rows sorted by VSE.
     With strategic nomination a step between: honest (open circle) -> nomination (open diamond) -> learned."""
     orig = _original(r)
     first = orig[0] if orig is not None else r["VSE"]
     idx = sorted(_visible(r, hide), key=lambda j: first[j])
     names = [name_label(r["methods"][j]) for j in idx]
     fig, axs = plt.subplots(1, 2, figsize=(10.5, 0.9 + 0.32 * len(idx)), sharey=True)
-    for k, (ax, (a0, a1, title)) in enumerate(zip(axs, [("VSE", "VSE*", VSE_LABEL), ("WME", "WME*", WME_LABEL)])):
+    for k, (ax, (a0, a1, title)) in enumerate(zip(axs, [("VSE", "VSE*", VSE_LABEL), ("SLE", "SLE*", SLE_LABEL)])):
         for y, j in enumerate(idx):
             xn, x1 = r[a0][j] * 100, r[a1][j] * 100
             x0 = orig[k][j] * 100 if orig is not None else xn
@@ -430,11 +430,11 @@ def shift(r, path, hide):
 
 
 def sincerity(r, path, hide):
-    """VSE* and WME* against sincerity, side by side. No marginal intervals: they show how much
+    """VSE* and SLE* against sincerity, side by side. No marginal intervals: they show how much
     single values vary between elections, not how surely methods differ (paired differences do)."""
     idx = [j for j in _visible(r, hide) if not np.isnan(r["sincerity"][j])]   # undefined: TRASH, Inverse-*
     fig, axs = plt.subplots(1, 2, figsize=(11, 5.2), sharex=True)
-    for ax, axis, name in zip(axs, ["VSE*", "WME*"], ["VSE* (learned ballots, %)", "WME* (learned ballots, %)"]):
+    for ax, axis, name in zip(axs, ["VSE*", "SLE*"], ["VSE* (learned ballots, %)", "SLE* (learned ballots, %)"]):
         texts, anchors = [], []
         for j in idx:
             x, y = r["sincerity"][j] * 100, r[axis][j] * 100
@@ -518,7 +518,7 @@ def _region_colours(lab, keys, names):
     return {k: TINTS[t] for k, t in out.items()}
 
 
-def tradeoff(r, path, axes=("VSE*", "WME*", "sincerity"), hide=()):
+def tradeoff(r, path, axes=("VSE*", "SLE*", "sincerity"), hide=()):
     """Ternary map of the Pareto front: each point of the triangle is a weighting of the three axes
     (corners: all weight on one axis), coloured by the Pareto method with the highest weighted sum.
     Each axis is first stretched to 0..1 over the Pareto methods (worst to best among them), so a
@@ -595,7 +595,7 @@ CHAIN = LinearSegmentedColormap.from_list("chain", ["#bcd6f5", "#6aa3e6", "#2a78
 
 def chain(results, param, values, path, hide, learning_only, groups, same_electorates=None):
     """One parameter swept: for each method, a chain of arrows through the conditions in the order
-    of the parameter's values, in the VSE/WME plane with learned ballots. Point shade follows the
+    of the parameter's values, in the VSE/SLE plane with learned ballots. Point shade follows the
     value (light = first, dark = last). If the parameter only affects learning (the electorates are
     the same), every chain starts at the method's honest point (open circle); otherwise the honest
     points form their own chain (open circles, dashed, labelled in grey italics). One panel per method group (groups: name ->
@@ -617,8 +617,8 @@ def chain(results, param, values, path, hide, learning_only, groups, same_electo
 
     def series(m):
         js = [r["methods"].index(m) for r in results]
-        return ([r["VSE*"][j] * 100 for r, j in zip(results, js)], [r["WME*"][j] * 100 for r, j in zip(results, js)],
-                [r["VSE"][j] * 100 for r, j in zip(results, js)], [r["WME"][j] * 100 for r, j in zip(results, js)])
+        return ([r["VSE*"][j] * 100 for r, j in zip(results, js)], [r["SLE*"][j] * 100 for r, j in zip(results, js)],
+                [r["VSE"][j] * 100 for r, j in zip(results, js)], [r["SLE"][j] * 100 for r, j in zip(results, js)])
 
     labelled = []
     for ax, (g, ms) in zip(axs.flat, panels):
@@ -654,7 +654,7 @@ def chain(results, param, values, path, hide, learning_only, groups, same_electo
     for ax in axs.flat[len(panels):]:
         ax.set_visible(False)
     for ax in axs[:, 0]:
-        ax.set_ylabel(WME_LABEL.replace("WME", "WME*", 1), fontsize=8)
+        ax.set_ylabel(SLE_LABEL.replace("SLE", "SLE*", 1), fontsize=8)
     for ax in axs[-1, :]:
         ax.set_xlabel(VSE_LABEL.replace("VSE", "VSE*", 1), fontsize=8)
     if same_electorates is None:
@@ -702,7 +702,7 @@ def chain(results, param, values, path, hide, learning_only, groups, same_electo
 
 
 def track(conds, method, varying, names, path, same_electorates, errorbars=False):
-    """One method across all conditions of a sweep, in the VSE*/WME* plane (learned ballots; honest
+    """One method across all conditions of a sweep, in the VSE*/SLE* plane (learned ballots; honest
     values as open circles). conds: list of (result, params dict) in condition order; varying: the
     parameters that differ between conditions; names: display names of parameters. With one varying
     parameter the points form a chain in its order; with two, lines connect the points along the
@@ -722,7 +722,7 @@ def track(conds, method, varying, names, path, same_electorates, errorbars=False
 
     def xy(r, j, star=True):
         s = "*" if star else ""
-        return r["VSE" + s][j] * 100, r["WME" + s][j] * 100
+        return r["VSE" + s][j] * 100, r["SLE" + s][j] * 100
 
     # honest points: one if the electorates are the same in every condition, else one per condition
     hon = pts[:1] if same_electorates else pts
@@ -758,10 +758,10 @@ def track(conds, method, varying, names, path, same_electorates, errorbars=False
         for r, p, j in pts:
             x, y = xy(r, j)
             ax.errorbar([x], [y], xerr=[[x - r["VSE*_lo"][j] * 100], [r["VSE*_hi"][j] * 100 - x]],
-                        yerr=[[y - r["WME*_lo"][j] * 100], [r["WME*_hi"][j] * 100 - y]],
+                        yerr=[[y - r["SLE*_lo"][j] * 100], [r["SLE*_hi"][j] * 100 - y]],
                         fmt="none", ecolor=MUTED, elinewidth=0.7, alpha=0.5, zorder=2)
     ax.set_xlabel(VSE_LABEL.replace("VSE", "VSE*", 1))
-    ax.set_ylabel(WME_LABEL.replace("WME", "WME*", 1))
+    ax.set_ylabel(SLE_LABEL.replace("SLE", "SLE*", 1))
     F = pts[0][0].get("frontier") if same_electorates else None
     R = pts[0][0].get("region") if same_electorates else None
     refs = pts[0][0].get("references") if same_electorates else None
@@ -915,7 +915,7 @@ def method_map(names, H, L, groups, path, explained=float("nan")):
 
 
 def trace(series, path, title):
-    """A method (or several) across conditions: each condition's VSE* / WME* a point, the convex hull of a
+    """A method (or several) across conditions: each condition's VSE* / SLE* a point, the convex hull of a
     method's points shaded, the default condition ringed. series: [(method, [(vse, wme, label, default)])],
     values in percent. With one method, the conditions at the hull's corners are labelled; with several,
     each hull carries its method's name (compare.py --trace)."""
@@ -954,7 +954,7 @@ def trace(series, path, title):
             texts.append(ax.text(cx, cy, name_label(name), fontsize=8, color=edge, ha="center", va="center",
                                  fontweight="bold", zorder=5))
     ax.set_xlabel(VSE_LABEL.replace("VSE", "VSE*", 1))
-    ax.set_ylabel(WME_LABEL.replace("WME", "WME*", 1))
+    ax.set_ylabel(SLE_LABEL.replace("SLE", "SLE*", 1))
     _pad(ax)
     _unreachable(ax, "xy")
     ax.set_title(title, loc="left")
