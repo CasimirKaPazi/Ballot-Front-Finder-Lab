@@ -52,8 +52,8 @@ def smooth_lottery(M, voters):
     the logit (quantal response) equilibrium of the majority game (McKelvey & Palfrey 1995). Sharpness 0 gives
     every candidate the same weight, infinite sharpness the maximal lottery. With two candidates, a leads b
     by m: p[a] = 1 / (1 + exp(-sharpness * m)), about the chance that a would lead again if as many voters
-    were drawn anew from these (with replacement; their margin then varies by about 1 / sqrt(voters)). So no
-    number is chosen freely, and p changes smoothly with the margins, where the maximal lottery jumps when a
+    were drawn anew from these (with replacement; their margin then varies by about 1 / sqrt(voters)). Other
+    sharpnesses can be justified too (docs/analysis.md, SLE). p changes smoothly with the margins, where the maximal lottery jumps when a
     pair changes sides. voters: a number, or one per matrix.
 
     Solved for z = sharpness * M p by Newton's method, raising the sharpness step by step. The equation is
