@@ -98,6 +98,8 @@ class BeliefEngine(PooledEngine):
         free = copy.copy(self)
         free.ctx = copy.copy(self.ctx)
         free.ctx.leaders = None
-        free.memory, free.rng = copy.deepcopy(self.memory), copy.deepcopy(self.rng)
+        kept = {k: v for k, v in self.memory.items() if k in ("rendered", "worst")}     # the same in every round
+        free.memory = kept | copy.deepcopy({k: v for k, v in self.memory.items() if k not in kept})
+        free.rng = copy.deepcopy(self.rng)
         free.threshold, free.reversal = np.zeros(self.ctx.n), 0.0
         return free.round(0, None)[0]

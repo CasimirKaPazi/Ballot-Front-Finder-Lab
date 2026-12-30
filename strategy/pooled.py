@@ -6,7 +6,7 @@ import numpy as np
 
 from . import moves as mv
 from .common import IndividualVoters, judge, aims, honest_first, _PollChances
-from .measures import sincerity, worst_reversal
+from .measures import sincerity, worst_reversal, fidelity
 from .polls import poll_totals, _widened, _leaders
 
 
@@ -90,47 +90,86 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
 
     memo = {}
 
-    def chances(D):                                # the same change counted once per round (exactly equal)
-        key = np.round(D, 9).tobytes()
-        if key not in memo:
-            memo[key] = count.decide_many(polls_T + D[None], C).mean(axis=0)
-        return memo[key]
+    def chances_all(changes):
+        """Winner chances after each of the changes D of the totals, all counted in one go; the same change
+        counted once per round (exactly equal)."""
+        keys = [np.round(D, 9).tobytes() for D in changes]
+        new = {key: D for key, D in zip(keys, changes) if key not in memo}
+        if new:
+            totals = polls_T[None] + np.array(list(new.values()))[:, None]            # changes x polls x features
+            won = count.decide_many(totals.reshape(-1, polls_T.shape[1]), C)
+            memo.update(zip(new, won.reshape(len(new), len(polls_T), C).mean(axis=1)))
+        return [memo[key] for key in keys]
+
+    def chances(D):
+        return chances_all([D])[0]
+
+    # What a move makes of a type's ballots depends on the voters' utilities alone, so it is kept from round to
+    # round: {(type, move): (ballots, their features, how honest they are)}, as long as the candidates are the same.
+    if memory.get("rendered", (None,))[0] is not u:
+        memory["rendered"] = (u, {})
+    rendered = memory["rendered"][1]
 
     if "worst" not in memory:                      # the same in every round
         memory["worst"] = worst_reversal(method, method.pref(u))
     followers = memory.get("followers")            # what each voter expects of their type (belief engine)
-    for key, mem in types.items():
-        mem = np.array(mem)
-        V = mem[able[mem]]
-        if not len(V):
-            continue
-        if followers is not None:
-            share = followers.expected(mem)
+
+    def published(key):
+        """The moves published for a type (its key: the order of the poll's places)."""
         A = min(places[:2], key=key.index)                   # the leader the type prefers
         Bo = places[1] if A == places[0] else places[0]
         moves = list(mv._naive(method.ballot, A, Bo))
         if len(places) > 2:
             moves += mv._push(method.ballot, A, Bo, places[2])
-        lib = memory.setdefault("library", {}).setdefault(key, [])
-        moves = list(dict.fromkeys(moves + lib))
-        lazy, appr = mv.own_params(mem)
-        D_s = share * (count.features(sincere[mem]) - F_cur[mem]).sum(axis=0)
-        P_s = chances(D_s)
+        return list(dict.fromkeys(moves + memory.setdefault("library", {}).setdefault(key, [])))
+
+    def ballots(key, mem, m):
+        """The ballots of a type's members after move m, and their features (m None: their sincere ballots)."""
+        if (key, m) not in rendered:
+            X = sincere[mem] if m is None else mv.render(method, u[mem], m, sincere[mem], *mv.own_params(mem))
+            rendered[key, m] = X, count.features(X), {}
+        return rendered[key, m]
+
+    def honesty_of(key, mem, m):
+        """Sincerity and fidelity of those ballots, worked out where they are needed."""
+        X, _, known = ballots(key, mem, m)
+        if not known:
+            known["sincerity"] = sincerity(method, X, u[mem], memory["worst"][mem])
+            known["changed"] = np.any(X != sincere[mem], axis=1)
+        return known
+
+    def fidelity_of(key, mem, m):
+        known = honesty_of(key, mem, m)
+        if "fidelity" not in known:
+            known["fidelity"] = fidelity(method, ballots(key, mem, m)[0], u[mem], sincere[mem])
+        return known["fidelity"]
+
+    def change(key, mem, m, share):
+        return share * (ballots(key, mem, m)[1] - F_cur[mem]).sum(axis=0)
+
+    # first the moves of all types, counted together, then type by type what each voter makes of them
+    types = {key: np.array(mem) for key, mem in types.items() if able[mem].any()}
+    shares = {key: share if followers is None else followers.expected(mem) for key, mem in types.items()}
+    moves_of = {key: published(key) for key in types}
+    asked = [(key, m) for key in types for m in [None] + moves_of[key]]
+    promise = dict(zip(asked, chances_all([change(key, types[key], m, shares[key]) for key, m in asked])))
+    for key, mem in types.items():
+        V, share, moves = mem[able[mem]], shares[key], moves_of[key]
+        lib = memory["library"][key]
+        P_s = promise[key, None]
         Us = u[mem] @ P_s
-        Xs, Ps, Ds = [], [], []
+        Xs, Ps = [], []
 
         def tryout(m):
-            X = mv.render(method, u[mem], m, sincere[mem], lazy, appr)
-            D = share * (count.features(X) - F_cur[mem]).sum(axis=0)
-            P = chances(D)
-            return X, P, float(np.mean((u[mem] @ P - Us) / span[mem])), D    # the type's mean gain
+            X = ballots(key, mem, m)[0]
+            P = promise[key, m] if (key, m) in promise else chances(change(key, mem, m, share))
+            return X, P, float(np.mean((u[mem] @ P - Us) / span[mem])) if search > 0 else 0.0    # the type's mean gain
 
         best_m, best_g = (), 0.0
         for m in moves:
-            X, P, g, D = tryout(m)
+            X, P, g = tryout(m)
             Xs.append(X)
             Ps.append(P)
-            Ds.append(D)
             if g > best_g + 1e-12:
                 best_m, best_g = m, g
         if search > 0 and rng is not None:
@@ -138,13 +177,12 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
                 m = mv.random_move(best_m if len(best_m) < POOL_STEPS else best_m[:POOL_STEPS - 1], C, rng)
                 if m in moves:
                     continue
-                X, P, g, D = tryout(m)
+                X, P, g = tryout(m)
                 if g > best_g + 1e-12:
                     best_m, best_g = m, g
                     moves.append(m)
                     Xs.append(X)
                     Ps.append(P)
-                    Ds.append(D)
                     lib.append(m)
             del lib[:-POOL_LIBRARY]
         sel = able[mem]                                     # the strategic voters of the type
@@ -162,14 +200,17 @@ def answer_pooled(method, count, u, B, sincere, polls_T, places, *, threshold, s
         limit = threshold[V]
         worst = memory["worst"][V]
         if reversal is not None:                            # each move at its own cost: compare what is left
-            honest = sincerity(method, sincere[V], U, worst)
-            for j, X in enumerate(Xs, 1):
-                against = np.maximum(honest - sincerity(method, X[rows], U, worst), 0)
-                changed = np.any(X[rows] != sincere[V], axis=1)
+            honest = honesty_of(key, mem, None)["sincerity"][rows]
+            for j, m in enumerate(moves, 1):
+                known = honesty_of(key, mem, m)
+                against = np.maximum(honest - known["sincerity"][rows], 0)
+                changed = known["changed"][rows]
                 EU[j] -= threshold[V] * (1 + reversal * against) * changed * span[V]
             limit = 1e-12                                   # above rounding: a move must leave something
         # equal promises: the most honest (honest_first)
-        best = honest_first(method, EU, [sincere[V]] + [X[rows] for X in Xs], U, sincere[V], span[V], worst)
+        options = [None] + moves
+        best = honest_first(method, EU, [sincere[V]] + [X[rows] for X in Xs], U, sincere[V], span[V], worst,
+                            lambda j: (honesty_of(key, mem, options[j])["sincerity"][rows], fidelity_of(key, mem, options[j])[rows]))
         promised = {j: Ps[j - 1] for j in range(1, len(EU))}
         value = (EU[best, np.arange(len(V))] - EU[0]) / span[V]
         best = np.where(value > limit, best, 0)

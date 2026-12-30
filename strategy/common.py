@@ -76,7 +76,7 @@ class _PollChances:
         self.P = P
 
 
-def honest_first(method, EU, ballots, U, sincere, span, worst=None):
+def honest_first(method, EU, ballots, U, sincere, span, worst=None, measured=None):
     """The move each voter makes among equally valuable ones: per voter (columns of EU, rows: the options,
     the sincere ballot first), the most valuable option; where several promise the same (within 1e-9 of
     the voter's utility range), the most sincere of them (strategy.measures.sincerity: the fewest and
@@ -100,7 +100,7 @@ def honest_first(method, EU, ballots, U, sincere, span, worst=None):
         for j in opts:
             if j not in cache:
                 X = ballots[j]
-                cache[j] = (sincerity(method, X, U, worst), fidelity(method, X, U, sincere))
+                cache[j] = measured(j) if measured else (sincerity(method, X, U, worst), fidelity(method, X, U, sincere))
             s, f = cache[j]
             keys.append((-round(float(s[i]), 9), -round(float(f[i]), 9), int(j)))
         best[i] = min(keys)[2]

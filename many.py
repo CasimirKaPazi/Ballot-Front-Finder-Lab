@@ -190,7 +190,7 @@ def soft_minimax(key):
     return lambda s: (winners(without_diagonal(s[key], np.inf).min(axis=2)), None)
 
 
-def kemeny(s):
+def _kemeny(s):
     gt = without_diagonal(s["gt"])
     C = gt.shape[1]
     members, layers = M._kemeny_layers(C)
@@ -204,6 +204,14 @@ def kemeny(s):
     value = over[:, :, full] + best[:, full & ~bits]
     two = np.partition(value, C - 2, axis=1)
     return winners(value), two[:, C - 1] - two[:, C - 2] > NEAR
+
+
+def kemeny(s):
+    """_kemeny in blocks of rows: its table over all sets of candidates must fit the processor's cache."""
+    gt = s["gt"]
+    block = max(1, 50000 // 2 ** gt.shape[1])
+    parts = [_kemeny({**s, "gt": gt[i:i + block]}) for i in range(0, len(gt), block)]
+    return np.concatenate([P for P, _ in parts]), (None if parts[0][1] is None else np.concatenate([x for _, x in parts]))
 
 
 def condorcet_else(loser, sign):
