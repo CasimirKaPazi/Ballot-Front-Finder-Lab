@@ -12,6 +12,7 @@ Strategic nomination is not part of the base. Its model is crude (nothing fixes 
 
   ```
   R=../bffl-runs                            # where the results go (a folder of its own)
+  python tools/regression.py --update && git commit -m "Regression reference" tools/regression.csv   # if it is out of date
   mkdir -p $R && git rev-parse HEAD > $R/lab-commit.txt
   python tests/test_methods.py && python tools/regression.py
   ```
@@ -20,60 +21,62 @@ Strategic nomination is not part of the base. Its model is crude (nothing fixes 
 - **Add-ons.** Move the test add-ons out of `addons/` (keep `ids.py` and `_template.py`), so the runs contain only the lab's methods.
 - **Methods.** The tests use the set `extended`: the standard set, the strongest newer methods (ESR, DMS, Soft Minimax, Soft Minimax-40, MARS-T, IMDS, ESR-MARS) and the delegated methods Asset and Delegated 321 (38 methods), so every test shows them in all conditions. Delegated 321 differs from 321 only with laziness (the laziness and hard tests). The default run uses the plain standard set, as a user gets it.
 - **The same elections everywhere.** All runs use seed 1, so a test that changes only strategy or ballots faces exactly the electorates of the base. The base has 4000 elections and every test 2000 (at least): a test's elections are the base's first 2000, and the base's other 2000 make the reference more precise. Since the tests are smaller than the base, the rank stability table has a second noise row for them ([analysis.md](analysis.md), rank stability).
-- **Time it first.** Run the base with `--elections 20`, and scale: time grows with the elections, the methods, the candidates and the poll rounds. As a guide, the cost of each item is given below in **units**: one unit is 1000 elections of the extended set at the defaults (about the time of `--elections 20` × 50, less the start-up of about 6 s for the fingerprints; about 9 minutes on two cores). Measured on 20 elections each (2026-11-07, version 2.1.0, then with strategic nomination; without it a run is somewhat faster, and nomination in the race adds about half again at 3 poll rounds: estimates, to be timed). The costliest settings: 10 candidates (about 5 units per 1000 elections; 8 candidates about 2), the ranking groups (2.5, with all voters strategic 4.5) and the arithmetic response needed for campaigns (1.5 to 2).
+- **Time it first.** Run `python run.py --elections 60 --methods extended --out timing`, subtract about 6 s for the fingerprints and the start, and divide by 60: **the whole set takes about 35 hours for every second an election takes**. The cost of each item is given below in **units**: one unit is 1000 elections of the extended set at the defaults. Measured on 2026-12-30 on two cores with the belief engine and temptation, 12 elections per condition (30 to 60 for the costliest): 1.3 s per election, so 22 minutes per unit, and up to 2.1 s when the machine was busy. Single elections differ a lot, so the units are good to about a fifth. The costliest settings, in units per 1000 elections: 10 candidates 6, nomination in the race 5 (without a cost per move and with 6 rounds 4.3), clones only 2.4, 8 candidates 1.7. The pooled and arithmetic engines, which do not work out temptation, are the cheapest (0.5 to 0.6).
 
 ## The Runs
 
 ```
 # 1. Reference                                                            units
 python run.py --out $R/defaults                                          # 0.1   200 elections, standard set
-python run.py --elections 4000 --methods extended --manipulation --out $R/base           # 5
+python run.py --elections 4000 --methods extended --manipulation --out $R/base           # 4
 python run.py --elections 4000 --methods all --exclude extended inverse \
-    --out $R/base-rest                                                   # 5     every other method and the references, same elections
+    --out $R/base-rest                                                   # 4     every other method and the references, same elections
 python sweep.py --model ks-quinn --utility linear --strategic 0.5 1 --adaptive 0 --rounds 1 \
     --voters 40 --elections 15000 --max-score 10 --exits 0 --clones 0 --cands-vote 0 --methods 321 STAR Score \
-    Approval "Ranked Pairs" Schulze IRV MJ MAV Borda Plurality --out $R/vsesim   # 1.8
+    Approval "Ranked Pairs" Schulze IRV MJ MAV Borda Plurality --out $R/vsesim   # 4.2
 
 # 2. Strategy
 python sweep.py --strategic 0.5 1 --adaptive 0 --elections 2000 --methods extended --out $R/strategic-share  # 3.7
-python sweep.py --coordination 0 0.1 0.5 --elections 2000 --methods extended --out $R/coordination        # 5.7
+python sweep.py --coordination 0 0.1 0.5 --elections 2000 --methods extended --out $R/coordination        # 6
 python sweep.py --honesty 0.02 0.2 --elections 2000 --methods extended --out $R/honesty                     # 4
 python sweep.py --poll-error 1 4 --elections 2000 --methods extended --out $R/poll-error                   # 4
-python sweep.py --reversal 0 10 --elections 2000 --methods extended --out $R/reversal                    # 4
-python run.py --engine pooled --elections 2000 --methods extended --out $R/pooled                         # 2
-python sweep.py --rounds 1 2 4 5 --elections 2000 --methods extended --out $R/rounds                       # 2.7 (one run)
-python run.py --start previous --elections 2000 --methods extended --out $R/lockin                         # 2.4
-python sweep.py --campaign 0 1 --engine arithmetic --strategic 0 1 --elections 2000 --methods extended --out $R/campaigns   # 14
-python sweep.py --engine groups --strategic 0 1 --elections 2000 --methods extended --out $R/groups         # 14
+python sweep.py --reversal 0 10 --elections 2000 --methods extended --out $R/reversal                    # 3.6
+python run.py --engine pooled --elections 2000 --methods extended --out $R/pooled                         # 1
+python sweep.py --rounds 1 2 4 5 --elections 2000 --methods extended --out $R/rounds                       # 4     (one run)
+python run.py --start previous --elections 2000 --methods extended --out $R/lockin                         # 1.9
+python sweep.py --campaign 0 1 --engine arithmetic --strategic 0 1 --elections 2000 --methods extended --out $R/campaigns   # 5
+python sweep.py --engine groups --strategic 0 1 --elections 2000 --methods extended --out $R/groups         # 3.7
 
 # 3. Ballots and candidates
 python sweep.py --lazy 0.25 0.5 --elections 2000 --methods extended --out $R/laziness                        # 4
-python run.py --max-score 99 --elections 2000 --methods max-score --exclude inverse references --out $R/max-score   # 2.5
-python run.py --exits 1 --clones 2 --race-cost inf --elections 2000 --methods extended --out $R/nomination-before   # 2
-python sweep.py --exits 1 --clones 2 --race-cost 0.05 0 --elections 2000 --methods extended --out $R/nomination-race  # 6
-python run.py --exits 1 --clones 2 --race-cost 0 --rounds 6 --elections 2000 --methods extended --out $R/nomination-free  # 6
-python run.py --exits 1 --clones 0 --elections 2000 --methods extended --out $R/nomination-parts/exits      # 3  (optional)
-python run.py --exits 0 --clones 2 --elections 2000 --methods extended --out $R/nomination-parts/clones     # 3  (optional)
+python run.py --max-score 99 --elections 2000 --methods max-score --exclude inverse references --out $R/max-score   # 2.4
+python run.py --exits 1 --clones 2 --race-cost inf --elections 2000 --methods extended --out $R/nomination-before   # 1.8
+python sweep.py --exits 1 --clones 2 --race-cost 0.05 0 --elections 2000 --methods extended --out $R/nomination-race  # 10
+python run.py --exits 1 --clones 2 --race-cost 0 --rounds 6 --elections 2000 --methods extended --out $R/nomination-free  # 8.5
+python run.py --exits 1 --clones 0 --elections 2000 --methods extended --out $R/nomination-parts/exits      # 2     (optional)
+python run.py --exits 0 --clones 2 --elections 2000 --methods extended --out $R/nomination-parts/clones     # 5     (optional)
 
 # 4. Electorates
 python sweep.py --model clusters field ks --elections 2000 --methods extended --out $R/models                # 6
-python run.py --width 1.4 --elections 2000 --methods extended --out $R/width                                 # 2
+python run.py --width 1.4 --elections 2000 --methods extended --out $R/width                                 # 1.8
 python sweep.py --utility linear quadratic --elections 2000 --methods extended --out $R/utility              # 4
 python sweep.py --cand-dispersion 0.8 1.2 --elections 2000 --methods extended --out $R/cand-dispersion         # 4
-python sweep.py --cand-shift 0.5 1 --elections 2000 --methods extended --out $R/cand-shift                   # 4
-python sweep.py --cands 4 8 10 --elections 2000 --methods extended --out $R/candidates                       # 15.5 (10 candidates: 10.5)
-python run.py --voters 199 --elections 2000 --methods extended --out $R/voters                               # 2.2
+python sweep.py --cand-shift 0.5 1 --elections 2000 --methods extended --out $R/cand-shift                   # 4.6
+python sweep.py --cands 4 8 10 --elections 2000 --methods extended --out $R/candidates                       # 16.5  (10 candidates: 12)
+python run.py --voters 199 --elections 2000 --methods extended --out $R/voters                               # 2.1
 
 # 5. Combined
 python run.py --lazy 0.25 --cand-dispersion 0.8 --poll-error 4 --elections 2000 --methods extended \
-    --out $R/hard                                                        # 2.2
+    --out $R/hard                                                        # 2.6
 ```
 
-About 130 units in all (about 19 hours on two cores at the time of measuring; the units of the nomination runs are estimates until timed), a third of them for campaigns, groups and candidates; the analysis below adds about one to two hours. If that is too long, these come first (about 50 units): the defaults, the base, strategic share, coordination, honesty, poll error, groups, nomination before and in the race, the utility fall-off (width and utility), models and the vse-sim setting; the rest can follow. Every run can be interrupted and continued with the same command plus `--resume`; the same way, a finished run can be extended with a larger `--elections`.
+About 125 units in all: 45 to 70 hours on two cores, about 12 to 18 on eight if the time falls in proportion (not measured). A third of that goes to the candidates and to nomination in the race; the analysis below adds about an hour. If that is too long, these come first (about 57 units): the defaults, the base, strategic share, coordination, honesty, reversal, poll error, groups, nomination before and in the race, the utility fall-off (width and utility), models and the vse-sim setting; the rest can follow. Every run can be interrupted and continued with the same command plus `--resume`; the same way, a finished run can be extended with a larger `--elections`.
 
 **Also left out: the number of draws** (`--draws`): it only makes the expected gains more exact, and 200 instead of 50 changes little (journal, 2026-12-23).
 
 **Left out, from the results of version 1.0.0** (findings.md of those runs): smaller polls (only the methods that strategy repairs, which the poll error test covers), 49 voters (the base's order of methods, as from noise), scores 0–9 (no clear change; the effect is at 0–99), width 2.8 (the same as width 1.4 and linear utility, further along), laziness 0.1 (hardly a change), 5, 7 and 9 candidates (the trends are monotone, the endpoints carry them), poll rounds beyond 5 (the result settles after the first rounds). Also left out: random variations of the moves (`--search`, no effect beyond noise in their first trial, journal 2026-10-31) and a lock-in test with nomination (the lock-in test runs on the field as drawn, like the base; nomination has its own family of runs).
+
+**Temptation** ([analysis.md](analysis.md), Sincerity and temptation) is worked out by the belief engine only. The runs with another engine (pooled, campaigns, groups) have none: their points in the arrow plots are grey and the tables show —.
 
 What each part answers:
 
@@ -87,10 +90,10 @@ What each part answers:
 | honesty | the cost of voting insincerely a third (0.02) and about three times (0.2) as large as in the base (0.06): much more and much less strategy |
 | poll-error | voters treating polls as exactly as precise as their sampling error (1) or four times less precise (4), instead of twice: the poll error sets how flat the chances are, and so how much a move gains |
 | reversal | no extra cost for reversing one's own preferences (0), and twice the base's (10): how much the results depend on this judgement, above all for IRV (push-over) and the score methods (exaggeration). The honesty cost stays, so the amount of strategy changes too |
-| pooled | the engine that was the default until 2026-12-24 (moves valued on ten simulated polls): how much the findings depend on the change |
+| pooled | the engine that was the default until 2026-12-24 (moves valued on ten simulated polls, one cost for every kind of insincerity): how much the findings depend on the change |
 | rounds | one, two, four and five poll rounds (three in the base), all from one run: does the result settle, now that voters learn from round to round how many follow? |
 | lockin | the first poll from a previous election's strategic result (its ballots carried over to a field that can differ): can the electorate leave a strategic state? |
-| campaigns | candidates recommending moves to their audience, with adaptive and with all voters strategic: how much coordination by campaigns changes. Campaigns need the arithmetic (`--response arithmetic`), so the test brings its own baseline without campaigns (campaign 0), with adaptive and with all voters strategic |
+| campaigns | candidates recommending moves to their audience, with adaptive and with all voters strategic: how much coordination by campaigns changes. Campaigns need the arithmetic engine (`--engine arithmetic`), so the test brings its own baseline without campaigns (campaign 0), with adaptive and with all voters strategic |
 | groups | the ranking groups (the engine of version 1.0.0) instead of individual voters, at the defaults and with all voters strategic: how much the findings depend on the strategy engine |
 | laziness | truncated rankings, fewer approvals and scores: a moderate (0.25) and a strong (0.5) cut |
 | max-score | the score range 0–99 against 0–5: how much the coarse scale costs |
@@ -116,22 +119,25 @@ python analyze.py $R/base                             # -> $R/base/analysis/: th
 python analyze.py $R/defaults                         # -> $R/defaults/analysis/
 python analyze.py $R/base $R/base-rest --out $R/overview-all-methods
 python analyze.py $R/base $R/base-rest $R/max-score --show max-score --hide inverse references --out $R/max-score
+                                                      # -> $R/max-score/analysis-vs-base-base-rest/
 python analyze.py $R/vsesim                           # -> $R/vsesim/analysis/
 python analyze.py $R/base $R/width $R/utility --out $R/overview-utility
-python show_electorates.py --sav --out $R/electorates          # -> $R/electorates/: the models' electorates without methods (add --model ... for the models to show)
 python compare.py $R --pairs "Approval:Plurality" "Supplementary vote:Plurality" "TTR:Supplementary vote" \
     "IRV:TTR" "IRV-3:TTR" "Approval cond. runoff:TTR" "Approval cond. runoff:Approval" \
-    "Approval runoff:Approval cond. runoff" "BTR-score:IRV" "IMDS:INS" "BTR-score:Smith//Score"
+    "Approval runoff:Approval cond. runoff" "BTR-score:IRV" "IMDS:INS" "BTR-score:Smith//Score" \
     --trace Plurality TTR IRV Approval Score BTR-score Minimax "Soft Minimax-D" --trace-together
                                                       # -> $R/comparison/: every method over all conditions, with the pairs
                                                       #    and the traced methods' areas across the conditions
+python tools/show_electorates.py --sav --model noise clusters field ks --out $R-electorates
+                                                      # the models' electorates without methods; beside $R, since
+                                                      #    compare.py refuses folders in it that are not runs
 ```
 
 `compare.py` counts every condition once and refuses runs of different code (fingerprints), so it should run cleanly on this folder. It uses the same bootstrap draws as analyze.py, so its dominance calls agree with the single reports. To read the vse-sim numbers against vse-sim's own, note the different zero point: the lab's VSE is 0 for a random ballot, vse-sim's for a random candidate ([analysis.md](analysis.md), Axes; the report gives a random candidate's value on the lab's scale).
 
 ## What to Publish
 
-The results files are large: about 40 MB per 1000 elections of the extended set, more for sweeps over poll rounds (one set of rows per number of rounds) and in all about 6.5 GB. A results repository can hold this file, `lab-commit.txt`, the `defaults` run complete (its `elections.csv` is about 7 MB), and of every other run its `command.txt` and its analysis folders (`report.md`, `summary.csv`, plots), plus `comparison/` and the `overview-*` folders. With the commit and the commands here, anyone can make the full results again: every election depends only on its parameters, seed and number, so the same commands give the same numbers.
+The results files are large: about 75 MB per 1000 elections of the extended set, more for sweeps over poll rounds (one set of rows per number of rounds) and in all about 8 GB. A results repository can hold this file, `lab-commit.txt`, the `defaults` run complete (its `elections.csv` is about 11 MB), and of every other run its `command.txt` and its analysis folders (`report.md`, `summary.csv`, plots), plus `comparison/`, the `overview-*` folders and the electorates. With the commit and the commands here, anyone can make the full results again: every election depends only on its parameters, seed and number, so the same commands give the same numbers.
 
 A `.gitignore` for that:
 
