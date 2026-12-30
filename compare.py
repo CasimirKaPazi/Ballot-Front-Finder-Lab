@@ -22,8 +22,8 @@ every condition, named by what differs from the defaults of run.py.
 
 Per condition, the comparisons are those of analyze.py, with the same bootstrap draws (they depend only
 on the condition's elections and --seed, analyze.bootstrap_weights): paired bootstrap intervals over the
-elections of the condition; "clearly better" when the interval excludes 0 (and, for sincerity, the difference
-is at least 1 point, metrics.FRONT_TOLERANCE); dominance on VSE*, SLE* and sincerity.
+elections of the condition; "clearly better" when the interval excludes 0; dominance on VSE* and
+SLE*.
 
 Memory. Each file is read once, and only the columns the comparison needs are kept (as compact
 numbers, see VALUES), so several gigabytes of results fit in memory. Progress goes to the terminal.
@@ -66,12 +66,12 @@ import numpy as np
 
 import analyze as an
 from analyze import PARAMS, PARAM_NAMES, FRONT, ADDED_COLUMNS, dominance, input_paths
-from metrics import pareto, FRONT_TOLERANCE, convex_hull, hull_area
+from metrics import pareto, convex_hull, hull_area
 from methods import select, GROUPS, group_of, current_name, sincerity_defined
 from run import write_command, default_params, VERSION
 from strategy import engine_params, ENGINE_PARAMS
 
-AXES_SHOWN = ["VSE*", "SLE*", "sincerity"]
+AXES_SHOWN = ["VSE*", "SLE*", "temptation"]
 NEAR = (1.0, 2.0)          # points: "near the front" if no method is better by this much on both VSE* and SLE*
 
 
@@ -180,7 +180,7 @@ def say(*parts):
 
 # Only these columns are kept from the results files (as compact numbers), so that runs of several
 # gigabytes fit in memory: per row about 70 bytes instead of a dictionary of every column.
-VALUES = ["U_method", "U_rb", "U_best", "SL", "SL_rb", "SL_best", "sincerity"]
+VALUES = ["U_method", "U_rb", "U_best", "SL", "SL_rb", "SL_best", "temptation"]
 
 
 class Part:
@@ -243,7 +243,7 @@ def scan(path, keep, versions, notes, prints):
         raw = PARAMS + [k for k in ("individual", "response") if k in col]
         pidx = [(k, col.get(k)) for k in raw]
         keys = {}                                   # the parameters as written -> the condition key
-        vidx = [col[k] for k in VALUES]
+        vidx = [col.get(k) for k in VALUES]           # None: a column added later (blank)
         iv, im, ib, isd, iel = col.get("version"), col["method"], col["ballots"], col["seed"], col["election"]
         ifp = col.get("fingerprint")
         if ifp is None:
@@ -272,7 +272,7 @@ def scan(path, keep, versions, notes, prints):
             part = parts.get(key)
             if part is None:
                 part = parts[key] = Part(name)
-            part.add(int(row[isd]), int(row[iel]), m, row[ib] != "sincere", [num(row[i]) for i in vidx])
+            part.add(int(row[isd]), int(row[iel]), m, row[ib] != "sincere", [num(row[i] if i is not None else "") for i in vidx])
     for part in parts.values():
         part.finish()
     old = {o: c for o, c in renamed.items() if o != c}
@@ -313,7 +313,7 @@ def analyse_unit(parts, boot, seed=0):
     mi = {m: j for j, m in enumerate(methods)}
     codes = np.array(sorted(frozenset().union(*(p.elections for p in parts))), dtype=np.int64)
     E, M = len(codes), len(methods)
-    A = {k: np.full((E, M), np.nan) for k in ("num_s", "sl_s", "num_l", "sl_l", "sin")}
+    A = {k: np.full((E, M), np.nan) for k in ("num_s", "sl_s", "num_l", "sl_l", "tempt")}
     den, dsl = np.full(E, np.nan), np.full(E, np.nan)
     for p in parts:
         e = np.searchsorted(codes, p.code)
@@ -330,10 +330,10 @@ def analyse_unit(parts, boot, seed=0):
         A["sl_s"][e[s], m[s]] = V[s, 3] - V[s, 4]
         A["num_l"][e[l], m[l]] = V[l, 0] - V[l, 1]
         A["sl_l"][e[l], m[l]] = V[l, 3] - V[l, 4]
-        A["sin"][e[l], m[l]] = V[l, 6]
+        A["tempt"][e[l], m[l]] = V[l, 6]
     for j, x in enumerate(methods):
         if not sincerity_defined(x):
-            A["sin"][:, j] = np.nan
+            A["tempt"][:, j] = np.nan
     ok = ~np.isnan(A["num_s"]).any(axis=1) & ~np.isnan(A["num_l"]).any(axis=1)
     cover = None if ok.all() else f"{int(ok.sum())} of {E} elections used, the ones all methods have"
     A = {k: v[ok] for k, v in A.items()}
@@ -346,16 +346,14 @@ def analyse_unit(parts, boot, seed=0):
         sw = W.sum(axis=1)[:, None]
         return {"VSE": (W @ A["num_s"]) / d[:, None], "SLE": (W @ A["sl_s"]) / dw[:, None],
                 "VSE*": (W @ A["num_l"]) / d[:, None], "SLE*": (W @ A["sl_l"]) / dw[:, None],
-                "sincerity": (W @ np.nan_to_num(A["sin"])) / sw + np.where(np.isnan(A["sin"]).all(axis=0), np.nan, 0)}
+                "temptation": (W @ A["tempt"]) / sw}
     point = axes(np.ones((1, E)))
     ids = [(int(c // 10_000_000), int(c % 10_000_000)) for c in codes[ok]]
     W = an.bootstrap_weights(ids, boot, seed)          # the same draws as analyze.py for these elections
     bs = axes(W)
     P_b = np.stack([bs[a] for a in FRONT], axis=2)
-    tol = [FRONT_TOLERANCE[a] for a in FRONT]
-    dom, better = dominance(P_b, tol)
-    pts = np.nan_to_num(np.stack([point[a][0] for a in FRONT], axis=1), nan=-np.inf)
-    par = set(pareto(pts, tol))
+    dom, better = dominance(P_b)
+    par = set(pareto(np.stack([point[a][0] for a in FRONT], axis=1)))
     vals = {a: point[a][0] for a in AXES_SHOWN + ["VSE", "SLE"]}
     # near the front: no method better by d points on both VSE* and SLE* at once (point estimates)
     v, w = vals["VSE*"] * 100, vals["SLE*"] * 100
@@ -810,8 +808,9 @@ def main():
           "shares are over the conditions listed below, and only over those a method was run in (column "
           "*conditions*); they describe this collection of runs, not all possible electorates.",
           "- **Clearly better** and **dominates** are as in analyze.py's reports: the paired 95% interval of the "
-          "difference within the condition excludes 0 (sincerity: and the difference is at least 1 point); "
-          "dominance on VSE\\*, SLE\\* and sincerity. **Near the front (1 / 2)**: no method in the condition is "
+          "difference within the condition excludes 0; "
+          "dominance on VSE\\* and SLE\\*. **Temptation**: how far voters would go against their own preferences if "
+          "that cost them nothing (lower is better; — where a run does not have it). **Near the front (1 / 2)**: no method in the condition is "
           "better by 1 (2) points on VSE\\* and SLE\\* at once (point estimates); the guide lines of the arrow plots, drawn with analyze.py --overlay guides.",
           "- Pair counts are over the conditions both methods were run in.", ""]
 
@@ -825,14 +824,17 @@ def main():
               + "; ".join(f"{u['tag']}: {u['cover']}" for u in covered), ""]
 
     head = ["| Method | Group | Conditions | Undominated | Pareto front | Near front (1 / 2) | Mean VSE\\* | Mean SLE\\* "
-            "| Mean sincerity | Worst VSE\\* | Worst SLE\\* |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+            "| Mean temptation | Worst VSE\\* | Worst SLE\\* |", "|---|---|---|---|---|---|---|---|---|---|---|"]
+
+    def fmt_pct(x):
+        return "—" if np.isnan(x) else f"{100 * x:.1f}"
 
     def method_row(m):
         r = meth[m]
         n = r["n"]
         return (f"| {m} | {group_of(m)} | {frac(n)} | {r['und'] / n:.0%} | {r['par'] / n:.0%} | "
                 f"{r['near'][NEAR[0]] / n:.0%} / {r['near'][NEAR[1]] / n:.0%} | {100 * r['mean']['VSE*']:.1f} | "
-                f"{100 * r['mean']['SLE*']:.1f} | {100 * r['mean']['sincerity']:.1f} | "
+                f"{100 * r['mean']['SLE*']:.1f} | {fmt_pct(r['mean']['temptation'])} | "
                 f"{100 * r['worst']['VSE*'][0]:.1f} ({r['worst']['VSE*'][1]}) | "
                 f"{100 * r['worst']['SLE*'][0]:.1f} ({r['worst']['SLE*'][1]}) |")
     L += ["## Methods", "",

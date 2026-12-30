@@ -30,7 +30,7 @@ The modules:
   engines.py      the engines and their run parameters (ENGINES, ENGINE_PARAMS, engine_params)
   rounds.py       the poll rounds every engine runs in (respond)
   polls.py        polls, their deviations and leaders
-  measures.py     sincerity, fidelity, implied values, kinds of strategy
+  measures.py     sincerity, temptation, expression, fidelity, implied values, kinds of strategy
   groups.py       the ranking groups (--engine groups)
   belief.py       pooled discovery on a belief around the poll (--engine belief)
   individual.py   individual voters reading the average of the polls (--engine arithmetic, exact)
@@ -40,6 +40,7 @@ The modules:
   moves.py        moves as steps, and the ballots that follow from them (individual voters)
 """
 from .engines import ENGINES, DEFAULT_ENGINE, ENGINE_PARAMS, engine_of, engine_uses, engine_params  # noqa: F401
-from .measures import sincerity, fidelity, implied_values, strategy_types, worst_reversal  # noqa: F401
+from .measures import (sincerity, temptation, expression, fidelity, implied_values, strategy_types,  # noqa: F401
+                       worst_reversal)
 from .polls import default_poll_size, poll_tallies  # noqa: F401
 from .rounds import respond  # noqa: F401

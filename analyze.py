@@ -20,17 +20,16 @@ Axes (higher is better):
     VSE, SLE     voter satisfaction and smooth lottery efficiency with sincere ballots (see metrics.py);
                  0 = random ballot, 100 = best candidate, as ratios of sums over elections
     VSE*, SLE*   the same with learned ballots
-    sincerity    of the learned ballots, within each method's ballot format (strategy.sincerity;
-                 higher is more honest); fidelity (how much of what the honest ballot says the
-                 learned ballots keep; strategy.fidelity) is reported alongside
-The front is VSE*, SLE* and sincerity: what happens with real (strategic) voters, and how honest
-they can afford to be. Honest VSE and SLE depend more on modelling assumptions; they are reported
-alongside, as are WME, WME* (worst-margin efficiency) and CE, CE* (Condorcet efficiency), not used for
+The front is VSE* and SLE*: what happens with real (strategic) voters. Reported alongside, not used for
+dominance: temptation (how far voters would go against their own preferences if that cost them nothing;
+lower is better; strategy.temptation), sincerity of the learned ballots (strategy.sincerity) and expression
+(how much of the voters' preferences the ballots show, honest and learned; strategy.expression). Honest
+VSE and SLE depend more on modelling assumptions; they are reported alongside too, as are WME, WME* (worst-margin efficiency) and CE, CE* (Condorcet efficiency), not used for
 dominance.
 
 Dominated by: for each method, the methods that are clearly better on at least one front axis and
-clearly worse on none. Clearly: the paired 95% bootstrap interval of the difference excludes 0, and
-on sincerity the difference is at least 1 point (metrics.FRONT_TOLERANCE); smaller differences count as ties (otherwise methods equal on one axis, like all Condorcet methods
+clearly worse on none. Clearly: the paired 95% bootstrap interval of the difference excludes 0;
+smaller differences count as ties (otherwise methods equal on one axis, like all Condorcet methods
 with honest ballots, would be separated by noise-sized differences). Each is followed by the
 axes on which it is clearly better. This is a pointer for interpretation, not a verdict: the
 values themselves are the result.
@@ -41,10 +40,9 @@ Outputs in the analysis folder (--out: a bare name goes into output/):
     (plots as .png by default; --format svg or pdf for vector graphics, --dpi for the resolution)
     arrows-<c>.png             per condition: honest -> strategic in the VSE/SLE plane, all methods together
     shift-<c>.png              per condition: the same shifts as one row per method (VSE and SLE panels)
-    sincerity-<c>.png          per condition: VSE* and SLE* against sincerity
-    fidelity-<c>.png           per condition: the learned ballots in the fidelity / sincerity plane
-    tradeoff-<c>.png           per condition: ternary map of the Pareto front (best method per weighting)
-    axes-heatmap.png           VSE*, SLE*, sincerity, VSE, SLE: methods x conditions (if several conditions)
+    temptation-<c>.png         per condition: VSE* and SLE* against temptation
+    expression-<c>.png         per condition: how much of the voters' preferences honest and learned ballots show
+    axes-heatmap.png           VSE*, SLE*, temptation, VSE, SLE: methods x conditions (if several conditions)
     chain-<param>.png          per parameter varied around the base: each method's chain of results
 """
 import argparse
@@ -58,13 +56,14 @@ import numpy as np
 
 import plots
 from strategy import engine_params, ENGINES, ENGINE_PARAMS
-from metrics import pareto, FRONT_TOLERANCE, REF_POINTS, parse_jury
+from metrics import pareto, REF_POINTS, parse_jury
 from run import out_path, write_command, strategy_text, cand_text, width_text, check_folder, ANALYSIS_FILES, OUTPUT_DIR, VERSION, PARAMS as RUN_PARAMS
 from models import model_text, MODELS
 from methods import GROUPS, METHODS, select, group_of, sincerity_defined, current_name, file_name
 
 AXES = ["VSE", "SLE", "VSE*", "SLE*"]
-FRONT = ["VSE*", "SLE*", "sincerity"]   # the axes dominance is judged on
+FRONT = ["VSE*", "SLE*"]   # the axes dominance is judged on
+BALLOT = ["temptation", "sincerity", "expression", "expression_honest"]   # what strategy does to the ballots
 EXTRA = ["WME", "WME*", "CE", "CE*", "NUCW", "NUCW*", "Span", "Span*", "Low", "Low*"]   # reported, not used for dominance (NUCW:
 # the Condorcet winner elected where it also has the highest normalized total; Span: elected from the trade-off
 # span, metrics.span; Low: winner below the median candidate)
@@ -169,6 +168,8 @@ ADDED_COLUMNS = {
     "utility": ("exp", "2026-10-21, utility of distance: older runs used exp(-distance / width)"),
     "fingerprint": (None, "2026-10-23, fingerprint of each method's results (run.fingerprints)"),
     "fidelity": (None, "2026-10-12, fidelity, with the current sincerity measure"),
+    "temptation": (None, "2026-12-30, temptation to vote against one's own preferences"),
+    "expression": (None, "2026-12-30, how much of the voters' preferences the ballots show"),
     "bcw": (None, "2026-10-12, Condorcet winner in the ballots"),
     "manip1": (None, "2026-10-17, manipulation test (run.py --manipulation)"),
     "manip2": (None, "2026-10-17, manipulation test (run.py --manipulation)"),
@@ -198,8 +199,6 @@ ADDED_COLUMNS = {
 }
 REQUIRED_COLUMNS = ["SL_best", "SL_cands", "WM_best", "U_rb", "sincerity", "U_cands", "nom_changed", "noshow"]
 LACKING = {}           # input -> added columns it lacks (filled as in ADDED_COLUMNS)
-OLD_SINCERITY = []     # inputs written before the current sincerity measure (no fidelity column)
-OLD_FIDELITY = []      # inputs before version 2.2.0: their fidelity column holds the earlier measure (left out)
 RENAMED_SEEN = {}      # old method name -> current name, for names renamed since the input was written
 
 
@@ -219,8 +218,6 @@ def load(paths):
                 raise SystemExit(f"{p} lacks {', '.join(missing)}; regenerate it with the current run.py or sweep.py")
             if fill:
                 LACKING[source_name(p)] = list(fill)
-            if "fidelity" not in have:          # the sincerity column then holds the earlier measure
-                OLD_SINCERITY.append(source_name(p))
             for r in reader:
                 if r.get("moves", "0") not in ("", "0"):
                     raise SystemExit(f"{p} holds results of the shared-moves experiment (--moves 1), which was "
@@ -229,10 +226,6 @@ def load(paths):
                     raise SystemExit(f"{p} holds results of convergent learning (--converge), which was removed "
                                      "after version 1.0.0; analyse it with that version")
                 r.update(fill)                   # columns added later (ADDED_COLUMNS)
-                if r.get("fidelity") and _older(r.get("version"), (2, 2, 0)):
-                    r["fidelity"] = ""           # the earlier fidelity (format included), not comparable
-                    if source_name(p) not in OLD_FIDELITY:
-                        OLD_FIDELITY.append(source_name(p))
                 if "coordination" in fill and r["campaign"] not in ("", "0", "0.0"):
                     r["coordination"], r["campaign"] = r["campaign"], "1.0"   # until 2026-10-29 --campaign was the share
                 r = engine_params(r)             # the engine (older files: individual, response); the others blank
@@ -245,14 +238,6 @@ def load(paths):
     if not rows:
         raise SystemExit("no rows in the input CSVs")
     return rows
-
-
-def _older(version, than):
-    """Whether a version string (major.minor.patch) is older than the tuple than; unknown: older."""
-    try:
-        return tuple(int(x) for x in str(version).split(".")[:3]) < than
-    except ValueError:
-        return True
 
 
 def lacking_lines():
@@ -379,7 +364,7 @@ def arrays(rows):
     mi = {m: j for j, m in enumerate(methods)}
     E, M = len(eids), len(methods)
     A = {k: np.zeros((E, M)) for k in ["num_s", "num_l", "cw_s", "cw_l", "sl_s", "sl_l", "wm_s", "wm_l", "sin"] + TYPES + NOM}
-    A.update({k: np.full((E, M), np.nan) for k in ["fid_s", "fid_l", "pbcw_s", "pbcw_l", "adapted", "us", "ul"]})   # absent in older CSVs
+    A.update({k: np.full((E, M), np.nan) for k in ["expr_s", "expr_l", "tempt", "pbcw_s", "pbcw_l", "adapted", "us", "ul"]})   # absent in older CSVs
     A.update({k: np.full((E, M), "", dtype=object) for k in ["bcw_s", "bcw_l"]})    # ballot Condorcet winner
     A.update({k: np.full((E, M), np.nan) for k in ["split_s", "split_l", "zero_s", "zero_l"]})   # ties (2026-10-26)
     A.update({k: np.full((E, M), np.nan) for k in ["span_s", "span_l"]})          # trade-off span (2026-11-04)
@@ -417,7 +402,7 @@ def arrays(rows):
             A["span_s"][i, j] = float(r.get("p_span") or "nan")
             A["split_s"][i, j], A["zero_s"][i, j] = float(r.get("split") or "nan"), float(r.get("zero_margins") or "nan")
             if sincerity_defined(r["method"]):            # blank for TRASH and Inverse-* (also in older CSVs)
-                A["fid_s"][i, j] = float(r.get("fidelity") or "nan")
+                A["expr_s"][i, j] = float(r.get("expression") or "nan")
             for k in PART:
                 A[k + "_s"][i, j] = float(r[k])               # nan: participation not checked
             if r.get("manip1"):                               # blank: manipulation not tested
@@ -443,7 +428,8 @@ def arrays(rows):
             A["split_l"][i, j], A["zero_l"][i, j] = float(r.get("split") or "nan"), float(r.get("zero_margins") or "nan")
             if sincerity_defined(r["method"]):
                 A["sin"][i, j] = float(r["sincerity"] or "nan")
-                A["fid_l"][i, j] = float(r.get("fidelity") or "nan")
+                A["expr_l"][i, j] = float(r.get("expression") or "nan")
+                A["tempt"][i, j] = float(r.get("temptation") or "nan")
             else:
                 A["sin"][i, j] = np.nan
             for t in TYPES:
@@ -499,23 +485,21 @@ def axis_values(W, A, dens, has):
         **{x: (W @ np.nan_to_num(A[k])) / np.where(W @ ~np.isnan(A[k]) > 0, W @ ~np.isnan(A[k]), np.nan)
            for x, k in (("Low", "low_s"), ("Low*", "low_l"))},
         "sincerity": (W @ A["sin"]) / W.sum(axis=1)[:, None],
-        "fidelity": (W @ A["fid_l"]) / W.sum(axis=1)[:, None],
-        "fidelity_honest": (W @ A["fid_s"]) / W.sum(axis=1)[:, None],
+        "temptation": (W @ A["tempt"]) / W.sum(axis=1)[:, None],
+        "expression": (W @ A["expr_l"]) / W.sum(axis=1)[:, None],
+        "expression_honest": (W @ A["expr_s"]) / W.sum(axis=1)[:, None],
         **{t: (W @ A[t]) / W.sum(axis=1)[:, None] for t in TYPES},
     }
 
 
-def dominance(P_b, tol=0.0):
+def dominance(P_b):
     """P_b: (B x M x K) bootstrap points, higher is better. Differences whose paired 95% interval
-    includes 0 count as ties, and so do differences smaller than tol on that axis (per axis; see
-    metrics.FRONT_TOLERANCE: sincerity below 1 point). dom[i, j] is True when j dominates i: clearly
+    includes 0 count as ties. dom[i, j] is True when j dominates i: clearly
     better on at least one axis and clearly worse on none. Also returns better[i, j, k]: j clearly
     better than i on axis k."""
     D = P_b[:, None, :, :] - P_b[:, :, None, :]             # D[b, i, j, k] = j minus i
     lo, hi = np.percentile(D, [2.5, 97.5], axis=0)
-    mid = np.median(D, axis=0)
-    tol = np.asarray(tol, float)
-    better, worse = (lo > 0) & (mid >= tol), (hi < 0) & (mid <= -tol)
+    better, worse = lo > 0, hi < 0
     dom = better.any(axis=2) & ~worse.any(axis=2)
     np.fill_diagonal(dom, False)
     return dom, better
@@ -817,9 +801,8 @@ def analyse_condition(rows, boot, seed=0):
         vals["Gap"], vals["Gap*"] = gap(vals["VSE"], vals["SLE"], NF), gap(vals["VSE*"], vals["SLE*"], NF)
         JP = jury_points(Wr, ele, dens)
         vals["Jury"], vals["Jury*"] = jury_size(vals["VSE"], vals["SLE"], JP), jury_size(vals["VSE*"], vals["SLE*"], JP)
-    P_b = np.stack([bs[a] for a in FRONT], axis=2)           # B x M x 3
-    tol = [FRONT_TOLERANCE[a] for a in FRONT]
-    dom, better = dominance(P_b, tol)
+    P_b = np.stack([bs[a] for a in FRONT], axis=2)           # B x M x 2
+    dom, better = dominance(P_b)
     # each dominating method with the axes on which it is clearly better, most axes first
     dominated_by = [[(methods[j], [FRONT[k] for k in np.flatnonzero(better[i, j])]) for j in np.flatnonzero(dom[i])]
                     for i in range(len(methods))]
@@ -839,9 +822,8 @@ def analyse_condition(rows, boot, seed=0):
            "manipulation": manipulation_summary(A, W, dens[0]),
            "ballot_cw": ballot_cw_summary(A, has),
            "ties": ties_summary(A),
-           # Pareto front on point estimates; undefined sincerity (TRASH, Inverse-*) counts as worst
-           "pareto": set(pareto(np.nan_to_num(np.stack([point[a][0] for a in FRONT], axis=1), nan=-np.inf), tol))}
-    for a in AXES + EXTRA + GAP + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
+           "pareto": set(pareto(np.stack([point[a][0] for a in FRONT], axis=1)))}      # point estimates
+    for a in AXES + EXTRA + GAP + JURY + BALLOT + TYPES:
         res[a] = point[a][0]
         with np.errstate(all="ignore"), warnings.catch_warnings():     # all-nan columns (e.g. CE without a
             warnings.simplefilter("ignore", RuntimeWarning)               # Condorcet winner) give nan, no warning
@@ -1070,7 +1052,7 @@ def fmt_jury(r, x, j):
 
 def fmt(x, lo, hi, pct=True):
     if np.isnan(x):
-        return "—"          # undefined (sincerity and fidelity of TRASH and the Inverse-* methods)
+        return "—"          # undefined (what the ballots of TRASH and the Inverse-* methods say)
     s = 100 if pct else 1
     return f"{x*s:.1f} [{lo*s:.1f}–{hi*s:.1f}]"
 
@@ -1157,12 +1139,6 @@ def main():
     if RENAMED_SEEN:
         print("note: old method names read as the current ones: "
               + ", ".join(f"{o} -> {n}" for o, n in sorted(RENAMED_SEEN.items())))
-    if OLD_SINCERITY:
-        print(f"note: {', '.join(OLD_SINCERITY)} predate(s) the current sincerity measure: their sincerity is an "
-              "earlier one, and fidelity is missing; rerun for the current measures")
-    if OLD_FIDELITY:
-        print(f"note: {', '.join(OLD_FIDELITY)} predate(s) version 2.2.0: their fidelity is the earlier measure "
-              "and is left out; rerun for the current one")
     present = {r["method"] for r in rows_all}
     all_hidden = not (present - set(a.hide))
     if all_hidden:          # e.g. a run of the inverse group only, with the default --hide
@@ -1198,7 +1174,7 @@ def main():
     with open(os.path.join(a.out, "summary.csv"), "w", newline="") as f:
         w = csv.writer(f)
         cols = []
-        for x in AXES + EXTRA + GAP + JURY + ["sincerity", "fidelity", "fidelity_honest"] + TYPES:
+        for x in AXES + EXTRA + GAP + JURY + BALLOT + TYPES:
             cols += [x, x + "_lo", x + "_hi"]
         tie_cols = [c + s for c in ("split", "zero_any", "zero_pairs") for s in ("_honest", "")]   # blank before 2026-10-26
         w.writerow(PARAMS + ["condition", "elections", "method", "group"] + cols + ["pareto_front", "dominated_by"] + tie_cols)
@@ -1215,11 +1191,12 @@ def main():
     for key, r in results.items():
         plots.arrows(r, os.path.join(a.out, f"arrows-{r['tag']}.png"), a.hide, a.errorbars)
         plots.shift(r, os.path.join(a.out, f"shift-{r['tag']}.png"), a.hide)
-        plots.sincerity(r, os.path.join(a.out, f"sincerity-{r['tag']}.png"), a.hide)
-        r["fid_plot"] = plots.fidelity(r, os.path.join(a.out, f"fidelity-{r['tag']}.png"), a.hide)
-        r["tri_plot"] = plots.tradeoff(r, os.path.join(a.out, f"tradeoff-{r['tag']}.png"), FRONT, a.hide)
+        r["tempt_plot"] = plots.temptation(r, os.path.join(a.out, f"temptation-{r['tag']}.png"), a.hide)
+        r["expr_plot"] = plots.expression(r, os.path.join(a.out, f"expression-{r['tag']}.png"), a.hide)
+    # temptation next to the axes where every condition has it (else, for older runs, only the axes)
+    ballot_axis = [] if any(np.isnan(r["temptation"]).all() for r in results.values()) else ["temptation"]
     if len(results) > 1:
-        plots.axes_heatmap(list(results.values()), ["VSE*", "SLE*", "sincerity", "VSE", "SLE"],
+        plots.axes_heatmap(list(results.values()), ["VSE*", "SLE*"] + ballot_axis + ["VSE", "SLE"],
                            os.path.join(a.out, "axes-heatmap.png"))
     chains = {}
     for k, chain_keys in sweep_chains(keys, varying).items():
@@ -1253,43 +1230,32 @@ def main():
     if RENAMED_SEEN:
         L += ["Methods renamed since the input was written, reported under their current names: "
               + ", ".join(f"{o} → {n}" for o, n in sorted(RENAMED_SEEN.items())) + ".", ""]
-    if OLD_SINCERITY:
-        L += [f"**Note:** {', '.join(OLD_SINCERITY)} predate(s) the current sincerity measure (2026-10-12): the "
-              "Sincerity values from there are an earlier measure (not comparable), and so is the sincerity axis of "
-              "the front; fidelity is missing. "
-              + ("Combined with newer runs, methods from different files use different measures and should not be "
-                 "compared on sincerity. " if len(OLD_SINCERITY) < len(a.csv) else "")
-              + "Rerun for the current measure.", ""]
-    if OLD_FIDELITY:
-        L += [f"**Note:** {', '.join(OLD_FIDELITY)} predate(s) version 2.2.0, whose fidelity measures what strategy "
-              "takes from the honest ballot; their fidelity column holds the earlier measure (the format included) "
-              "and is left out (—). Rerun for the current one.", ""]
     if combined:
         L += ["Combined runs (a method in a later file replaces the same method from earlier files in the "
               "elections both have):", ""] + [f"- {x}" for x in combined] + [""]
     L += ["How to read this:", "",
-          "- The values are the result. The **front** is judged on VSE*, SLE* and sincerity: the result with strategic "
-          "voters, and how honest they can afford to be. The **Pareto front** uses the point estimates as they are: "
-          "a method is on it if no other is at least as good on all three and better on one, however small the "
-          "difference (sincerity: below 1 point counts as a tie). **Undominated** asks for clear differences instead (see Dominated by). The two need not agree: a "
+          "- The values are the result. The **front** is judged on VSE* and SLE*: the result with strategic "
+          "voters. The **Pareto front** uses the point estimates as they are: "
+          "a method is on it if no other is at least as good on both and better on one, however small the "
+          "difference. **Undominated** asks for clear differences instead (see Dominated by). The two need not agree: a "
           "noise-sized advantage on one axis keeps a method on the Pareto front, but does not protect it from a method "
           "clearly better on another axis; a method beaten by a hair on every axis leaves the Pareto front but can stay "
           "undominated. Honest VSE and SLE depend more on modelling assumptions and are "
-          "shown for context. **Dominated by** lists the methods that are clearly better on at least one of the three "
+          "shown for context. **Dominated by** lists the methods that are clearly better on at least one of the two "
           "front axes and clearly worse on none, with the axes on which they are better in brackets. Clearly means "
-          "the paired 95% interval of the difference excludes 0; smaller differences count as ties. Sincerity "
-          "differences are measured very precisely, but below 1 point no voter is noticeably more honest, so they "
-          "count as ties too, here and on the Pareto front. It is a pointer for interpretation, relative to the methods included, not a verdict.",
-          "- **Sincerity**: how far the learned ballots go against the voters' own preferences, within each "
-          "method's ballot format: the utility-weighted pairs a ballot puts in the wrong order, relative to the most "
-          "dishonest ballot the format allows (100 = no reversed preference, 0 = as far against one's preferences as "
-          "the format permits). Ties (exaggeration, levelling) are not reversals. **Fidelity**: how much of what the "
-          "honest ballot says the learned ballots keep, over the utility-weighted pairs the honest ballot puts in order "
-          "(100 = all of it; a pair tied loses half, a pair reversed all of it). It counts exaggeration and levelling, "
-          "which sincerity leaves out, and not what the format itself cannot express, since the honest ballot is 100 "
-          "(docs/analysis.md, Sincerity and fidelity; since version 2.2.0). "
-          "Both are undefined (—) for TRASH and the Inverse-* methods, whose honest ballot works against the voter's "
-          "own interest; on the front they count as ties on sincerity.",
+          "the paired 95% interval of the difference excludes 0; smaller differences count as ties. "
+          "It is a pointer for interpretation, relative to the methods included, not a verdict.",
+          "- **Temptation** (lower is better; runs since 2026-12-30): how far the method tempts voters to vote against "
+          "their own preferences. After the last poll round every voter is asked what they would cast if insincerity "
+          "cost them nothing; temptation is how far those ballots reverse the voters' preferences (0 = no reversal "
+          "would gain anyone anything, 100 = the most dishonest ballot the format allows would serve everyone "
+          "best). **Sincerity**: the same scale the other way round for the learned ballots, which voters cast at their "
+          "cost of insincerity (100 = no preference reversed). Ties (exaggeration, levelling) are not reversals. "
+          "**Expression**: how much of the voters' preferences the ballots show, honest → learned: the utility-weighted "
+          "pairs put in the right order minus those reversed (100 = every preference, 0 = nothing), so what the "
+          "format cannot say counts too. None of them is used for dominance (docs/analysis.md, Sincerity and temptation). "
+          "All are undefined (—) for TRASH and the Inverse-* methods, whose honest ballot works against the voter's "
+          "own interest.",
           "- The intervals in the tables are for each value on its own. They are wide because elections differ "
           "a lot from each other. Comparisons between methods are much more precise, because all methods face the "
           "same elections: use the paired differences for those, not overlapping intervals.",
@@ -1352,7 +1318,7 @@ def main():
         # rank stability: does each condition order the methods like the base (first) condition?
         base = list(results.values())[0]
         shown = [m for m in base["methods"] if m not in a.hide]
-        cols = AXES + ["sincerity"]
+        cols = AXES + ballot_axis
         L += ["**Rank stability:** rank correlation (Spearman) of the methods' values with those in the base "
               f"condition ({base['tag']}), per axis; 1 = same order, 0 = unrelated. Methods hidden in the plots "
               "are left out, since their extreme values would inflate the correlation. The first row is a noise "
@@ -1418,23 +1384,24 @@ def main():
               + frontier_text(r["frontier"], r["region"], r["references"], r.get("nfrontier"), r.get("rfrontier"),
                               dict(zip(PARAMS, key)).get("max_score")),
               "",
-              "**Pareto front** (point estimates: no other method at least as good on all of VSE*, SLE*, "
-              "sincerity and better on one): "
+              "**Pareto front** (point estimates: no other method at least as good on both VSE* and SLE* "
+              "and better on one): "
               + ", ".join(r["methods"][j] for j in np.argsort(-r["VSE*"], kind="stable") if j in r["pareto"]) + ".", "",
               "**Undominated** (no other method clearly better, i.e. beyond the paired 95% interval, on one of "
               "these axes and clearly worse on none): "
               + ", ".join(r["methods"][j] for j in np.argsort(-r["VSE*"], kind="stable") if not r["dominated_by"][j])
               + ".", "",
               ] + [
-              "| Method | Group | VSE* | SLE* | Gap* | Jury* | Sincerity | Fidelity | VSE | SLE | Gap | Jury | WME | WME* | CE | CE* | NUCW | NUCW* "
+              "| Method | Group | VSE* | SLE* | Gap* | Jury* | Temptation | Sincerity | Expression | VSE | SLE | Gap | Jury | WME | WME* | CE | CE* | NUCW | NUCW* "
               "| Span | Span* | Low | Low* | Compromise | Burial | Push-over | Exaggeration | Dominated by |",
-              "|" + "---|" * 27]
+              "|" + "---|" * 28]
         for j in np.argsort(-r["VSE*"], kind="stable"):
             L.append(f"| {r['methods'][j]} | {group_of(r['methods'][j])} | "
                      + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE*", "SLE*", "Gap*"])
-                     + " | " + fmt_jury(r, "Jury*", j) + " | " + fmt(r["sincerity"][j], r["sincerity_lo"][j], r["sincerity_hi"][j])
-                     + " | " + " | ".join("—" if np.isnan(r[x][j]) else f"{r[x][j] * 100:.1f}"
-                                          for x in ["fidelity"])
+                     + " | " + fmt_jury(r, "Jury*", j) + " | "
+                     + " | ".join(fmt(r[x][j], r[x + "_lo"][j], r[x + "_hi"][j]) for x in ["temptation", "sincerity"])
+                     + " | " + ("—" if np.isnan(r["expression"][j]) else
+                                f"{r['expression_honest'][j] * 100:.0f} → {r['expression'][j] * 100:.0f}")
                      + " | " + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in ["VSE", "SLE", "Gap"])
                      + " | " + fmt_jury(r, "Jury", j)
                      + " | " + " | ".join(fmt(r[x][j], r[x + '_lo'][j], r[x + '_hi'][j]) for x in EXTRA)
@@ -1543,27 +1510,20 @@ def main():
                 L.append(f"| {r['methods'][j]} | " + " | ".join(f"{pt(ti[c + '_l'][j])} ({pt(ti[c + '_s'][j])})"
                                                                  for c in ("split", "zero_any", "zero_pairs")) + " |")
             L += [""]
-        L += [f"![strategy arrows](arrows-{r['tag']}.{plots.ext()})", "", f"![strategy shifts](shift-{r['tag']}.{plots.ext()})", "",
-              f"![sincerity](sincerity-{r['tag']}.{plots.ext()})", ""]
-        if r.get("fid_plot"):
-            L += [f"![fidelity](fidelity-{r['tag']}.{plots.ext()})", ""]
-        if r.get("tri_plot"):
-            L += ["**Trade-off on the Pareto front:** for each weighting of VSE*, SLE* and sincerity (a point of the "
-                  "triangle; corners: all weight on one axis), the Pareto method with the highest weighted sum. Each "
-                  "axis is stretched to the range the Pareto methods span on it, so the picture shows the trade-offs "
-                  "within the front, not their absolute size. Point estimates; the methods hidden in the scatter plots are "
-                  "left out, so it is the Pareto front of the methods shown.", "",
-                  f"![trade-off](tradeoff-{r['tag']}.{plots.ext()})", ""]
+        L += [f"![strategy arrows](arrows-{r['tag']}.{plots.ext()})", "", f"![strategy shifts](shift-{r['tag']}.{plots.ext()})", ""]
+        for plot, name in (("tempt_plot", "temptation"), ("expr_plot", "expression")):
+            if r[plot]:
+                L += [f"![{name}]({name}-{r['tag']}.{plots.ext()})", ""]
         if a.compare:
             L += ["Paired differences (first minus second), percentage points:", "",
-                  "| Pair | " + " | ".join(AXES + GAP + EXTRA + ["sincerity"]) + " |", "|---|" + "---|" * len(AXES + GAP + EXTRA + ["sincerity"])]
+                  "| Pair | " + " | ".join(AXES + GAP + EXTRA + ["temptation", "sincerity"]) + " |", "|---|" + "---|" * len(AXES + GAP + EXTRA + ["temptation", "sincerity"])]
             for pair in a.compare:
                 m1, m2 = pair.split(":")
                 if m1 not in r["methods"] or m2 not in r["methods"]:
                     continue
                 i, j = r["methods"].index(m1), r["methods"].index(m2)
                 cells = []
-                for x in AXES + GAP + EXTRA + ["sincerity"]:
+                for x in AXES + GAP + EXTRA + ["temptation", "sincerity"]:
                     d = (r["boot"][x][:, i] - r["boot"][x][:, j]) * 100
                     pt = (r[x][i] - r[x][j]) * 100
                     lo, hi = np.percentile(d, [2.5, 97.5])

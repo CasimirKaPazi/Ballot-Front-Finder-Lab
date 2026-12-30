@@ -24,6 +24,11 @@ class IndividualVoters:
     def bold(self):
         return float("nan")
 
+    def tempted(self):
+        """The ballots all voters would answer the last round with if voting insincerely cost them nothing
+        (measures.temptation), or None where the engine does not say."""
+        return None
+
 
 RATIO_LOW = -3.0     # judge: a move can backfire up to three times as badly as it promised
 

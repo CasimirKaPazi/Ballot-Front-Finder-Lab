@@ -2,6 +2,8 @@
 2026-12-23): the moves, the decision and the learning of pooled discovery (pooled.answer_pooled), with
 the round's polls replaced by many draws from one belief about the electorate. strategy.rounds calls
 the engine (BeliefEngine) once per round."""
+import copy
+
 import numpy as np
 
 from .pooled import PooledEngine, answer_pooled
@@ -88,3 +90,14 @@ class BeliefEngine(PooledEngine):
                                       threshold=self.threshold, share=float(self.coordination), memory=self.memory,
                                       search=ctx.search, rng=self.rng, reversal=self.reversal)
         return B, 0.0, -1
+
+    def tempted(self):
+        """What every voter would answer the last round with if insincerity cost nothing: one more round,
+        played by a copy of the engine without costs and without voters who are always sincere. The copy has
+        its own state and random stream, so the election itself goes on as if nobody had asked."""
+        free = copy.copy(self)
+        free.ctx = copy.copy(self.ctx)
+        free.ctx.leaders = None
+        free.memory, free.rng = copy.deepcopy(self.memory), copy.deepcopy(self.rng)
+        free.threshold, free.reversal = np.zeros(self.ctx.n), 0.0
+        return free.round(0, None)[0]

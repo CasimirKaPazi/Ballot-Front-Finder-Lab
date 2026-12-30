@@ -4,7 +4,7 @@ round's polls into the voters' ballots."""
 import numpy as np
 
 from .engines import ENGINES
-from .measures import sincerity
+from .measures import sincerity, temptation
 from .polls import default_poll_size
 
 
@@ -39,7 +39,8 @@ def _engine(name):
 def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strategic=None, poll_error=2.0,
             report=None, aggressive=None, start=None, adaptive=None, activated=None, campaign=None, risk=None,
             cstats=None, leaders=None, engine="groups", coordination=0.25, honesty=0.3, inertia=1.0,
-            inertia_shape=1.0, shares=4, evidence=4.0, memory=0.8, draws=50, reversal=5.0, race=None):
+            inertia_shape=1.0, shares=4, evidence=4.0, memory=0.8, draws=50, reversal=5.0, race=None,
+            tempted=None):
     """Poll rounds (see the package docstring). Returns ballots of the last round, whether it
     settled (same as the round before), and mean sincerity (all voters).
     report: a list of round numbers; then `rounds` is ignored, the rounds run up to the highest,
@@ -56,7 +57,9 @@ def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strateg
     recommendation, "top": candidate whose recommendation has the most followers (-1: none), "bold":
     share of the strategic voters who are bold (--risk; else nan), "changed": share of all voters whose
     ballot differs from the round before}}. leaders: a dict, filled with
-    {round: the round's two poll leaders (a, b)}, as the polls the voters answered showed them.
+    {round: the round's two poll leaders (a, b)}, as the polls the voters answered showed them. tempted: a
+    dict, filled with {round: the mean temptation after it (measures.temptation)} for the rounds reported
+    (it costs about as much as one more round); nan with engines that do not say.
     engine: which engine answers the polls (engines.ENGINES), with its options (each engine reads its
     own and ignores the others'):
       groups      aggressive (per voter, aggressive or kind; None = all aggressive), campaign, risk
@@ -89,14 +92,14 @@ def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strateg
         snaps = {}
         _respond(method, u, rng, max(want), samples, poll_size, search, strategic, poll_error,
                  lambda r, res: snaps.__setitem__(r, res) if r in want else None, start, adaptive, activated,
-                 cstats, leaders, engine, options, race)
+                 cstats, leaders, engine, options, race, tempted, want)
         return [snaps[int(r)] for r in report]
     return _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll_error, None, start,
-                    adaptive, activated, cstats, leaders, engine, options, race)
+                    adaptive, activated, cstats, leaders, engine, options, race, tempted, [rounds])
 
 
 def _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll_error, snapshot, start,
-             adaptive, activated, cstats, leaders, engine, options, race=None):
+             adaptive, activated, cstats, leaders, engine, options, race=None, tempted=None, reported=()):
     if engine not in ENGINES:
         raise ValueError(f"unknown strategy engine {engine!r} (one of {', '.join(ENGINES)})")
     n, C = u.shape
@@ -128,6 +131,13 @@ def _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll
         if cstats is not None:
             cstats[r] = {"follow": follow, "top": top, "bold": eng.bold(), "changed": changed}
 
+    def tempt(r):
+        """The temptation in the situation round r leaves, if it is asked for."""
+        if tempted is None or r not in reported:
+            return
+        free = eng.tempted()
+        tempted[r] = float("nan") if free is None else float(temptation(method, free, ctx.u).mean())
+
     def draw():
         return np.stack([rng.choice(n, m if ctx.inc else m_full, replace=False) for _ in range(samples)])
 
@@ -142,6 +152,7 @@ def _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll
         ctx, eng = build(*new)
         return True
     record(0)
+    tempt(0)
     if snapshot:
         snapshot(0, (ctx.B, True, 1.0))
     if rounds <= 0:
@@ -149,6 +160,7 @@ def _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll
     if not fixed.any() and not adapt.any():    # nobody votes strategically: sincere in every round
         for r in range(1, rounds + 1):
             record(r)
+            tempt(r)
             if snapshot:
                 snapshot(r, (ctx.B, True, 1.0))
             if race is not None and nominate(r, draw()):
@@ -164,6 +176,7 @@ def _respond(method, u, rng, rounds, samples, poll_size, search, strategic, poll
         diff = np.any(ctx.B != B_prev, axis=1)
         record(r, follow, top, float(diff.mean()))
         settled = not diff.any()                   # the ballots repeat the round before
+        tempt(r)
         if snapshot:
             snapshot(r, (ctx.B, settled, float(sincerity(method, ctx.B, ctx.u).mean())))
         if nominate(r, polls):

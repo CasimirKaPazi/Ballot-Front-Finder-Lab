@@ -1,5 +1,5 @@
-"""How strategic a ballot is, measured against the voter's preferences: sincerity, fidelity, the
-values a ballot implies, and the kinds of strategy (compromise, push-over, burial, exaggeration).
+"""How strategic a ballot is, measured against the voter's preferences: sincerity, temptation, expression,
+fidelity, the values a ballot implies, and the kinds of strategy (compromise, push-over, burial, exaggeration).
 The same for every engine."""
 import numpy as np
 
@@ -42,12 +42,35 @@ def sincerity(method, B, u, worst=None):
     return 1 - _reversal_mass(_marks(method, B), P) / np.where(worst > 1e-12, worst, 1)
 
 
+def temptation(method, free, u):
+    """Per voter, how far a method tempts them to vote against their own preferences: 1 - sincerity of the
+    ballot they would cast if insincerity cost them nothing (free; the engine's `tempted`). 0 = no reversal
+    would gain them anything, 1 = the most dishonest ballot the format allows would serve them best.
+    Sincerity itself shows what voters do at their cost of insincerity, so mostly that cost
+    (docs/analysis.md, Sincerity and temptation)."""
+    return 1 - sincerity(method, free, u)
+
+
 def implied_values(method, X):
     """What a ballot says about the voter's utilities, on 0..1 (its `implied` in ballots.py): scores
     and grades by their value, rankings evenly spaced (best 1, worst 0), approval / plurality marks
     1 and 0, veto 0 for the vetoed candidate and 1 for the rest, truncated rankings evenly spaced with
     the unranked at 0. Two-round ballots by their round-1 marks (see _marks)."""
     return BALLOTS[method.ballot].implied(_marks(method, X))
+
+
+def expression(method, B, u):
+    """Per voter, how much of their preferences the ballot shows: over the pairs the voter prefers a > b,
+    weighted by u[a] - u[b], the share the ballot puts in order minus the share it reverses. 1 = every
+    preference shown, 0 = nothing (all tied, or as much wrong as right), -1 = every one reversed. Unlike
+    fidelity it is not measured against the honest ballot, so what the format cannot say counts too.
+    Ballots are read by their implied values (implied_values: two-round ballots by their round-1 marks)."""
+    P = method.pref(u)
+    v = implied_values(method, B)
+    w = np.clip(P[:, :, None] - P[:, None, :], 0, None)            # w[a, b] = P[a] - P[b] where positive
+    order = np.sign(np.round(v[:, :, None] - v[:, None, :], 9))
+    total = w.sum(axis=(1, 2))
+    return np.where(total > 1e-12, (w * order).sum(axis=(1, 2)) / np.where(total > 1e-12, total, 1), 1.0)
 
 
 def fidelity(method, B, u, honest=None):

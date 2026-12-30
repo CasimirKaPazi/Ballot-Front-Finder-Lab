@@ -752,7 +752,7 @@ except SystemExit:
     pass
 print("combine ok")
 
-# Sincerity (reversals within the format) and fidelity: utilities 0.5 / 0.3 / 0.15 / 0.05 (docs/analysis.md, Sincerity and fidelity)
+# Sincerity (reversals within the format) and fidelity: utilities 0.5 / 0.3 / 0.15 / 0.05 (docs/analysis.md, Sincerity and temptation)
 from strategy import sincerity, fidelity
 from ballots import _max_separated
 from methods import sincerity_defined
@@ -787,7 +787,12 @@ for k in (2, 3):
         assert abs(best - _max_separated(Pk, k)[0]) < 1e-9
 from methods import sincerity_defined
 assert not sincerity_defined("TRASH") and not sincerity_defined("Inverse-Plurality") and sincerity_defined("STAR")
-print("sincerity and fidelity ok")
+# expression: the utility-weighted pairs shown minus those reversed, whatever the format can say
+from strategy import expression, temptation
+for name, B, val in [("Borda", [3, 2, 1, 0], 1.0), ("Borda", [0, 1, 2, 3], -1.0), ("Score", [5, 5, 5, 5], 0.0),
+                     ("Plurality", [1, 0, 0, 0], 1.0 / 1.5)]:   # the favourite's pairs: 1.0 of 1.5 in all
+    assert np.isclose(expression(METHODS[name], np.array([B], float), u1)[0], val), (name, B)
+print("sincerity, expression and fidelity ok")
 
 # Condorcet winner in the cast ballots: a sincere ranking shows the real one; burying it behind
 # a rival in enough ballots makes the ballots show a false one
@@ -2152,6 +2157,22 @@ _act = {}
 _Bb = _resp(_Mp, _up, np.random.default_rng(5), activated=_act, strategic=np.zeros(len(_up), bool),
             adaptive=np.zeros(len(_up)), **_kw)[0]
 assert np.isclose(max(_act.values()), np.any(_Bb != _sp, axis=1).mean())
+# temptation: asking what voters would do for free changes nothing, and needs no strategic voters;
+# only the belief engine answers
+for _name in ("IRV", "Score", "TTR"):
+    _Mt, _ut = METHODS[_name], np.random.default_rng(8).random((60, 4))
+    _opt = dict(engine="belief", honesty=0.06, strategic=np.zeros(60, bool), adaptive=np.linspace(0, 1, 60))
+    _tm, _t2 = {}, {}
+    _with = _resp(_Mt, _ut, np.random.default_rng(1), report=[1, 3], tempted=_tm, **_opt)
+    _without = _resp(_Mt, _ut, np.random.default_rng(1), report=[1, 3], **_opt)
+    assert all(np.array_equal(a[0], b[0]) for a, b in zip(_with, _without)) and sorted(_tm) == [1, 3]
+    _resp(_Mt, _ut, np.random.default_rng(1), rounds=3, tempted=_t2, **_opt)
+    assert _t2[3] == _tm[3] and all(0 <= x <= 1 for x in _tm.values())
+_tm = {}
+_resp(METHODS["TTR"], _ut, np.random.default_rng(1), rounds=2, tempted=_tm, engine="belief", strategic=np.zeros(60, bool))
+assert _tm[2] > 0
+_resp(METHODS["TTR"], _ut, np.random.default_rng(1), rounds=2, tempted=_tm, engine="pooled")
+assert np.isnan(_tm[2])
 print("belief engine ok")
 
 

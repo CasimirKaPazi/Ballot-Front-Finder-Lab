@@ -216,6 +216,10 @@ class GroupsEngine:
         a = self.ctx.active
         return float((self.bold_v & a).sum()) / max(1, int(a.sum())) if self.risky else float("nan")
 
+    def tempted(self):
+        """Not worked out by this engine (measures.temptation stays blank)."""
+        return None
+
     def build(self):
         """Ranking groups of the active voters, aggressive (bold) and kind (careful) voters apart, in voter
         order. With --risk the attitude is the voter's this round, else the fixed split."""

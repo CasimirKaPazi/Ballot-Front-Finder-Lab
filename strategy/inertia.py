@@ -73,6 +73,10 @@ class InertiaEngine:
     def bold(self):
         return float("nan")
 
+    def tempted(self):
+        """Not worked out by this engine (measures.temptation stays blank)."""
+        return None
+
     def _shares(self, key):
         """The shares of their side a voter imagines making a move: the midpoints of four equal parts of
         0..1 (not knowing), or, once the move was weighed, the quartile midpoints of a Beta distribution
