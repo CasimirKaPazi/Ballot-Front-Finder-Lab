@@ -12,10 +12,12 @@ Strategic nomination is not part of the base. Its model is crude (nothing fixes 
 
   ```
   R=../bffl-runs                            # where the results go (a folder of its own)
-  python tools/regression.py --update && git commit -m "Regression reference" tools/regression.csv   # if it is out of date
   mkdir -p $R && git rev-parse HEAD > $R/lab-commit.txt
-  python tests/test_methods.py && python tools/regression.py
+  python tests/test_methods.py              # the hand-built checks
+  python tools/regression.py                # the same numbers as the stored reference?
   ```
+
+  The regression check should end with "all equal"; methods or columns it lists as new or missing do not matter. If it finds differences in unchanged code, do not run it with `--update`: that would only store the new numbers as the reference. A few differing values can come from rounding on another machine and are no obstacle, as long as all runs are made on the same one; many mean that something is wrong with the commit or the installation ([running.md](running.md), Checking changes).
 
   Every results row also records the simulator version and a fingerprint of each method's results ([running.md](running.md), Safety), so `compare.py` can tell later whether runs belong to the same code.
 - **Add-ons.** Move the test add-ons out of `addons/` (keep `ids.py` and `_template.py`), so the runs contain only the lab's methods.

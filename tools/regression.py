@@ -191,7 +191,9 @@ def main():
         old = list(csv.DictReader(f))
     n = compare(rows, old)
     if n:
-        sys.exit("differences found (see above). If they are intended: python tools/regression.py --update")
+        sys.exit("differences found (see above). After a change of the code that is meant to alter results: "
+                 "python tools/regression.py --update. In unchanged code: a few can come from rounding on another "
+                 "machine, many mean that something is wrong (docs/running.md, Checking changes)")
     print(f"all equal: {len(rows)} rows, {len({r['method'] for r in rows})} methods")
 
 
