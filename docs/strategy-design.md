@@ -1,8 +1,6 @@
-# Strategy: Design Note for the Next Engine
+# Strategy: Design Note for the Inertia Engine (a Record)
 
-Status: a proposal under discussion (2026-11-10, revised 2026-11-11 and 2026-11-12), implemented as an experimental engine (`--engine inertia`, strategy/inertia.py; measurements below). The model below is the revision of 2026-11-12; the first version (rules with cutoffs) is summarised under What Changed. The existing engines stay for comparison. Since 2026-11-28 the experimental engine is no longer developed and is to be removed: it had the most false positives of all engines ([roadmap.md](roadmap.md), Strategy; journal, 2026-11-23). This note stays as a record of the design and its measurements. The engine in use is described in [model.md](model.md) (Individual voters); this note says what is wrong with it, proposes one principle to replace its separate motivations, and lists what is still open.
-
-> **State (2026-12-23).** The inertia engine described here is not developed further. The strategy work goes on with `--engine belief` ([model.md](model.md), On a belief; [roadmap.md](roadmap.md), Strategy).
+Status: a record. This note proposed an engine in which voters reason from their honest ballot (2026-11-10, revised 2026-11-11 and 2026-11-12). It was built as an experimental engine (`--engine inertia`), measured, no longer developed from 2026-11-28, since it had the most false positives of all engines ([journal.md](journal.md), 2026-11-23), and removed on 2026-12-30. The commands with `--engine inertia` below need an earlier commit (the last one with it: a814e6b). "The current engine" is the one of that time, pooled discovery. The engine in use is described in [model.md](model.md), On a belief. The model below is the revision of 2026-11-12; the first version (rules with cutoffs) is summarised under What Changed.
 
 ## Why a New Design
 

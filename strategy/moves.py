@@ -1,5 +1,5 @@
 """Moves: how a voter changes their ballot, as a sequence of steps naming candidates, and the ballot
-that follows (render). Used by the individual voters (individual.py, pooled.py, inertia.py); the naive
+that follows (render). Used by the individual voters (individual.py, pooled.py); the naive
 moves and push-over (_naive, _push) are the same for every format and include the naive exaggerations
 and push-over of the ranking-group model (ballots.py, used by --engine groups), which the tests check. (Until
 2026-10-31 also an experimental engine of moves shared within audiences, run.py --moves 1.)

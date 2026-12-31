@@ -2359,7 +2359,7 @@ COMPARISONS = {
     # and the common single-winner proposals) and the strongest found here; overlaps the groups
     "standard": ["Plurality", "TTR", "Supplementary vote", "IRV", "ER-IRV", "IRV-3", "Borda", "Approval",
                  "Approval runoff", "Approval cond. runoff", "Score", "MJ", "MAV", "STAR", "Score runoff", "321", "MARS", "ARA",
-                 "BTR-score", "Smith//Score", "BTR-IRV", "Soft Minimax-D", "Ranked pairs", "Schulze", "Kemeny-Young",
+                 "BTR-score", "Smith//Score", "BTR-IRV", "Soft Minimax-D", "Ranked pairs", "Schulze",
                  "Copeland", "Minimax", "MMWV", "MMPO"],
     # the standard set and the strongest newer methods not in it: the selection of the reference runs
     # (docs/reference-runs.md), so every test shows them across all conditions
@@ -2369,7 +2369,7 @@ COMPARISONS = {
 }
 
 COMPARISONS["extended"] = COMPARISONS["standard"] + ["ESR", "DMS", "Soft Minimax",
-                                                     "Soft Minimax-40", "MARS-T", "Asset", "Delegated 321",
+                                                     "Soft Minimax-40", "MARS-T", "Delegated 321",
                                                      "IMDS", "ESR-MARS"]
 
 

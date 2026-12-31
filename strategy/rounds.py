@@ -31,16 +31,14 @@ def _engine(name):
     from .individual import ArithmeticEngine, ExactEngine
     from .pooled import PooledEngine
     from .belief import BeliefEngine
-    from .inertia import InertiaEngine
     return {"groups": GroupsEngine, "arithmetic": ArithmeticEngine, "exact": ExactEngine,
-            "pooled": PooledEngine, "belief": BeliefEngine, "inertia": InertiaEngine}[name]
+            "pooled": PooledEngine, "belief": BeliefEngine}[name]
 
 
 def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strategic=None, poll_error=2.0,
             report=None, aggressive=None, start=None, adaptive=None, activated=None, campaign=None, risk=None,
-            cstats=None, leaders=None, engine="groups", coordination=0.25, honesty=0.3, inertia=1.0,
-            inertia_shape=1.0, shares=4, evidence=4.0, memory=0.8, draws=50, reversal=5.0, race=None,
-            tempted=None):
+            cstats=None, leaders=None, engine="groups", coordination=0.25, honesty=0.3, draws=50,
+            reversal=5.0, race=None, tempted=None):
     """Poll rounds (see the package docstring). Returns ballots of the last round, whether it
     settled (same as the round before), and mean sincerity (all voters).
     report: a list of round numbers; then `rounds` is ignored, the rounds run up to the highest,
@@ -69,8 +67,6 @@ def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strateg
       pooled      coordination, honesty
       belief      coordination, honesty, draws (how many draws stand for the belief around the poll),
                   reversal (the extra cost of a ballot that reverses the voter's own preferences)
-      inertia     inertia (the largest inertia of an adaptive voter, a share of their utility range),
-                  inertia_shape, shares, evidence, memory (inertia.InertiaEngine)
     campaign: None (off) or {"share": phi, "cand_u": candidates' utilities, C x C}: every candidate
     recommends a move each round (docs/campaigns.md). coordination: the share of their camp (pooled: of
     their type) an individual voter expects to vote as they do (0: only themselves), or per voter a
@@ -83,8 +79,7 @@ def respond(method, u, rng, rounds=1, samples=10, poll_size=0, search=1, strateg
     then go on there with a fresh engine (memory and trust start again); snapshots and sincerity
     are on the field of their round."""
     options = {"aggressive": aggressive, "campaign": campaign, "risk": risk, "coordination": coordination,
-               "honesty": honesty, "inertia": inertia, "inertia_shape": inertia_shape, "shares": shares,
-               "evidence": evidence, "memory": memory, "draws": draws, "reversal": reversal}
+               "honesty": honesty, "draws": draws, "reversal": reversal}
     if report is not None:
         want = sorted(set(int(r) for r in report))
         if want[0] < 0:

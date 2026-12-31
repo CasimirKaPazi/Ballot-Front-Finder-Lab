@@ -92,16 +92,6 @@ def main():
                     help="--engine groups, arithmetic or exact (default 0)")
     ap.add_argument("--coordination", type=float, nargs="+", default=[None],
                     help="individual voters; also what campaigns plan with (default 0.25)")
-    ap.add_argument("--inertia", type=float, nargs="+", default=[None],
-                    help="--engine inertia: the largest inertia, a share of the utility range (default 1)")
-    ap.add_argument("--inertia-shape", type=float, nargs="+", default=[None],
-                    help="--engine inertia: the distribution of inertia (1: uniform, default)")
-    ap.add_argument("--shares", type=int, nargs="+", default=[None],
-                    help="--engine inertia: shares of the side a voter imagines making a move (default 4)")
-    ap.add_argument("--evidence", type=float, nargs="+", default=[None],
-                    help="--engine inertia: one round's observed share against the uniform guess (default 4)")
-    ap.add_argument("--memory", type=float, nargs="+", default=[None],
-                    help="--engine inertia: each earlier round against the round after it (default 0.8)")
     ap.add_argument("--draws", type=int, nargs="+", default=[None],
                     help="--engine belief: draws that stand for the belief around the poll (default 50)")
     ap.add_argument("--reversal", type=float, nargs="+", default=[None],

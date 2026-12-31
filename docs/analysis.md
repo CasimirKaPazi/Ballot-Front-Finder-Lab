@@ -62,23 +62,27 @@ A method's **equivalent jury size** is the smallest jury whose area reaches it: 
 
 The juries are stored once per election, in the first method's rows (24 draws for each size, a few percent of the run's time at most), so the analysis needs no per-voter data. Runs from before have no column, and the report shows —.
 
-With WME as the second axis and the defaults of 2026-11 (300 elections, 99 voters, 6 candidates, standard set), the juries reach 23.8 / 19.6 (2 jurors), 62.7 / 66.9 to 66.1 / 63.8 (9), 76.4 / 81.7 to 79.1 / 79.6 (17), 82.8 / 91.1 to 86.2 / 84.5 (33) and 86.0 / 97.2 to 91.2 / 91.1 (65). They approach the frontier slowly. Equivalent jury sizes with learned ballots:
+At the defaults (1000 elections, 99 voters, 6 candidates, standard set, 2026-12-30: `python run.py --elections 1000`), the juries reach, as VSE / SLE from the majority end of their trade-off to the utility end: 62.5 / 71.4 to 64.6 / 64.9 (9 jurors), 72.3 / 84.2 to 76.9 / 78.0 (17), 79.7 / 92.8 to 85.1 / 86.8 (33) and 84.0 / 98.0 to 89.9 / 92.4 (65). They approach the frontier slowly. Equivalent jury sizes, with 95% intervals for learned ballots:
 
-| Method | Jury\* (honest) |
-|---|---|
-| Plurality | 16 (15) |
-| IRV | 42 (59) |
-| Borda | 39 (61) |
-| Approval | 55 (57) |
-| Score | 53 (55) |
-| MJ | 61 (59) |
-| STAR | 67 (71) |
-| Soft Minimax-D | 74 (78) |
-| ARA | 80 (83) |
-| 321 | 85 (94) |
-| Minimax, Schulze, Ranked pairs | 93 (96) |
+| Method | Jury\* (learned ballots) | Jury (honest ballots) |
+|---|---|---|
+| Plurality | 23 (18 to 28) | 12 |
+| IRV | 40 (33 to 47) | 43 |
+| TTR | 46 (40 to 54) | 33 |
+| Approval | 56 (45 to 74) | 40 |
+| Borda | 56 (49 to 67) | 47 |
+| Score runoff | 59 (51 to 71) | 80 |
+| Score | 60 (51 to 72) | 93 |
+| MJ | 61 (52 to 75) | 69 |
+| 321 | 63 (53 to 82) | 65 |
+| STAR | 74 (65 to 87) | 78 |
+| ARA | 82 (70 to 98) | 86 |
+| Soft Minimax-D | 83 (73 to > 99) | 83 |
+| Minimax | 95 (91 to 98) | 99 |
+| Schulze | 95 (91 to 98) | 99 |
+| Ranked pairs | 97 (95 to 98) | 98 |
 
-The intervals are wide near the top, where only the sizes 65 and 99 are run.
+The intervals are wide near the top, where the juries lie close together.
 
 **Condorcet efficiency (CE)**, reported alongside but not an axis: among elections with a Condorcet winner by sincere utilities, the probability the method elects it. It ignores elections without a Condorcet winner and does not distinguish narrow from clear ones.
 

@@ -28,7 +28,7 @@ The model builds on voter satisfaction efficiency (Jameson Quinn's VSE simulatio
 
 **Methods** ([methods](docs/methods.md))
 - 66 single-winner methods in eleven families: plurality-based (Plurality, IRV and variants, coalition methods), Condorcet (Ranked pairs, Schulze, Kemeny-Young, Copeland, Copeland//Margins, …), the minimax family, Condorcet-based hybrids (Black, Baldwin, Nanson, BTR, Smith//Score, …), approval-based (Approval, MDDA, MAMPO), rated (Score, DMS, ESR, …), median-based (MJ, MAV, MCA), score–pairwise hybrids (STAR, MARS, ARA, 3-2-1, Soft Minimax, …), positional (Borda, Dowdall), two-round methods with a real, separate runoff (TTR, Approval runoff, Score runoff, …) and delegated methods, where candidates cast or fill in votes (Asset voting, Delegated 3-2-1). Ties are counted exactly, as shared winning chances.
-- A standard set of 29, the most discussed methods and the strongest found here, is the default; every other method, family or set can be named. The set `extended` adds the strongest newer methods and the delegated ones (36 in all).
+- A standard set of 28, the most discussed methods and the strongest found here, is the default; every other method, family or set can be named. The set `extended` adds the strongest newer methods and Delegated 321 (36 in all).
 - New methods as add-ons: one Python file in `addons/` with a counting rule; ballots, strategy and measures come with the ballot type. A [tutorial](docs/addons.md) walks through writing one with little Python.
 
 **Electorates** ([model](docs/model.md), Electorates)
@@ -38,7 +38,7 @@ The model builds on voter satisfaction efficiency (Jameson Quinn's VSE simulatio
 - Candidates can be made unlike the electorate (clustered in the centre, spread out or shifted).
 
 **Voters and strategy** ([model](docs/model.md), Strategy engine)
-- Poll rounds: voters see only totals a real poll could show, with realistic poll error, and answer them all at once. The strategy engine is chosen with `--engine`: by default individual voters, each picking among the moves found for voters who see the race as they do, valued on a belief around the poll, and making one if it gains more than their personal cost of voting insincerely, which grows the further the ballot goes against their own preferences. A variant values the moves on a few simulated polls (the default until 2026-12-24). Two others value moves by arithmetic on the averaged poll or by counting it again, and the engine of version 1.0.0, ranking groups acting as blocs, is still available. An experimental engine of sides and inertia (voters on the sides of each race, changing their ballot only when it gains them more than their inertia) is under development ([design note](docs/strategy-design.md)). Candidates' campaigns are an option.
+- Poll rounds: voters see only totals a real poll could show, with realistic poll error, and answer them all at once. The strategy engine is chosen with `--engine`: by default individual voters, each picking among the moves found for voters who see the race as they do, valued on a belief around the poll, and making one if it gains more than their personal cost of voting insincerely, which grows the further the ballot goes against their own preferences. A variant values the moves on a few simulated polls (the default until 2026-12-24). Two others value moves by arithmetic on the averaged poll or by counting it again, and the engine of version 1.0.0, ranking groups acting as blocs, is still available. Candidates' campaigns are an option.
 - Who strategises: by default adaptive voters, who strategise in a round when it is worth it to them (individual voters: when a move gains more than their cost; ranking groups: when the race between the two leaders matters enough to them), so attack and defence come from the same rule; or a fixed share of always-strategic voters, as in other simulations.
 - Laziness: truncated rankings and fewer approvals or scores, each voter with their own cut.
 - Honest approval fitted to real approval elections: each voter approves above a personal threshold between their mean and their favourite, so approvals stay few as the field grows ([model](docs/model.md), Honest approval).
@@ -75,7 +75,7 @@ python analyze.py rounds --compare "BTR-score:STAR"      # -> output/rounds/anal
 python tools/show_electorates.py --model noise clusters --out look        # look at the electorates, no methods
 ```
 
-Every run or sweep writes into its own folder in `output/`, and `analyze.py` writes its report (`report.md`, tables and plots) into an `analysis/` folder inside it. A run uses the standard set of 29 methods; `--methods all` runs every one (200 elections with all methods take about 20 minutes), and `--methods` takes methods, groups or sets by name.
+Every run or sweep writes into its own folder in `output/`, and `analyze.py` writes its report (`report.md`, tables and plots) into an `analysis/` folder inside it. A run uses the standard set of 28 methods; `--methods all` runs every one (200 elections with all methods take about 20 minutes), and `--methods` takes methods, groups or sets by name.
 
 ## Documentation
 
@@ -89,7 +89,7 @@ Every run or sweep writes into its own folder in `output/`, and `analyze.py` wri
 | [docs/addons.md](docs/addons.md) | Tutorial: writing your own method as an add-on |
 | [docs/journal.md](docs/journal.md) | Development journal: how the lab developed, the experiments, what they showed and the decisions they led to, with the settings and commands |
 | [docs/roadmap.md](docs/roadmap.md) | What is planned or under consideration for later versions, by area |
-| [docs/strategy-design.md](docs/strategy-design.md) | Design note for the next strategy engine: what is wrong with the current one, the proposed principle, open questions (a proposal, not implemented) |
+| [docs/strategy-design.md](docs/strategy-design.md) | Design note for the inertia engine, an experiment removed on 2026-12-30: its reasons, principle and measurements (a record) |
 | [docs/compositions.md](docs/compositions.md) | Composing methods from parts: the plan and its reasons, phase 1 built (compositions on the command line and in add-ons; the parts in [methods.md](docs/methods.md), Compositions) |
 
 ## Versions
